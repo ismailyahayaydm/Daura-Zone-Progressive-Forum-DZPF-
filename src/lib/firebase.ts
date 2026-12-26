@@ -1,7 +1,9 @@
 import { initializeApp } from 'firebase/app';
 import {
+  browserLocalPersistence,
   getAuth,
   GoogleAuthProvider,
+  setPersistence,
   signInWithPopup,
   signOut,
   type User,
@@ -113,6 +115,11 @@ export class AuthActionError extends Error {
 
 export async function signInWithGoogle(): Promise<User> {
   try {
+    try {
+      await setPersistence(auth, browserLocalPersistence);
+    } catch {
+      // Fallback safely if browser storage restricts persistence changes
+    }
     const result = await signInWithPopup(auth, googleProvider);
     return result.user;
   } catch (err: unknown) {
@@ -130,9 +137,10 @@ export async function signInWithGoogle(): Promise<User> {
       );
     }
     if (code === 'auth/unauthorized-domain') {
+      const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
       throw new AuthActionError(
         code,
-        'This domain is not yet authorized in Firebase Authentication. Add it under Firebase Console → Authentication → Settings → Authorized domains.'
+        `Domain "${host}" is not yet authorized in Firebase Authentication. Add it under Firebase Console → Authentication → Settings → Authorized domains.`
       );
     }
     if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {

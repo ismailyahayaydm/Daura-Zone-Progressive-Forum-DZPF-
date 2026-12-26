@@ -883,14 +883,14 @@ export function MemberPortalView({
           </div>
         </div>
 
-        <div className="px-6 pb-6">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 -mt-12 relative z-10">
-            <div className="flex items-end gap-4">
+        <div className="px-6 pb-6 pt-3 sm:pt-4">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 relative z-10">
+            <div className="flex flex-col sm:flex-row sm:items-end gap-3 sm:gap-4">
               <img
                 src={member?.photoConsent && member?.photoUrl ? member.photoUrl : DZPF_ASSETS.logo}
                 alt="DZPF Official Profile Emblem"
                 referrerPolicy="no-referrer"
-                className="w-24 h-24 rounded-full object-cover border-4 border-white bg-white shadow-md shrink-0"
+                className="w-20 h-20 sm:w-24 sm:h-24 -mt-12 sm:-mt-14 rounded-full object-cover border-4 border-white bg-white shadow-md shrink-0"
               />
               <div className="pb-1">
                 <h1 className="text-xl sm:text-2xl font-extrabold text-[#0F1E1A]">

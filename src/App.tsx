@@ -174,6 +174,8 @@ function DzpfApp() {
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState('');
   const [authPopupBlocked, setAuthPopupBlocked] = useState(false);
+  const [authUnauthorizedDomain, setAuthUnauthorizedDomain] = useState('');
+  const [copiedDomain, setCopiedDomain] = useState(false);
   const [authSession, setAuthSession] = useState<RoleSession>(GUEST_SESSION);
   const [superAdminOverride, setSuperAdminOverride] = useState<{
     role: UserRole;
@@ -290,6 +292,7 @@ function DzpfApp() {
         setSuperAdminOverride(null);
         setAuthError('');
         setAuthPopupBlocked(false);
+        setAuthUnauthorizedDomain('');
         setSection(resolvedRole === 'member' ? 'member_home' : 'dashboard');
       } else {
         setAuthSession(GUEST_SESSION);
@@ -325,6 +328,8 @@ function DzpfApp() {
   const handleSignIn = async () => {
     setAuthError('');
     setAuthPopupBlocked(false);
+    setAuthUnauthorizedDomain('');
+    setCopiedDomain(false);
     setAuthBusy(true);
     try {
       await signInWithGoogle();
@@ -334,6 +339,9 @@ function DzpfApp() {
         code === 'auth/popup-blocked' ||
           code === 'auth/operation-not-supported-in-this-environment'
       );
+      if (code === 'auth/unauthorized-domain' && typeof window !== 'undefined') {
+        setAuthUnauthorizedDomain(window.location.hostname);
+      }
       setAuthError(err instanceof Error ? err.message : 'Unable to sign in right now.');
     } finally {
       setAuthBusy(false);
@@ -1065,7 +1073,35 @@ function DzpfApp() {
         {/* Auth feedback banner (shown clearly if sign-in popup is blocked or domain needs authorization) */}
         {authError && (
           <div className="no-print bg-red-50 border-b border-red-200 px-4 sm:px-6 py-2.5 text-xs text-red-800 flex flex-wrap items-center justify-between gap-2">
-            <span>{authError}</span>
+            <div className="space-y-1">
+              <span>{authError}</span>
+              {authUnauthorizedDomain && (
+                <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                  <span className="font-mono bg-white border border-red-200 px-2 py-0.5 rounded text-[#0F1E1A]">
+                    {authUnauthorizedDomain}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(authUnauthorizedDomain);
+                      setCopiedDomain(true);
+                      setTimeout(() => setCopiedDomain(false), 2500);
+                    }}
+                    className="font-semibold text-[#0B5345] underline underline-offset-2 cursor-pointer"
+                  >
+                    {copiedDomain ? 'Copied!' : 'Copy Domain'}
+                  </button>
+                  <a
+                    href="https://console.firebase.google.com/project/gen-lang-client-0800771323/authentication/settings"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-semibold text-[#0B5345] underline underline-offset-2"
+                  >
+                    Open Firebase Authorized Domains →
+                  </a>
+                </div>
+              )}
+            </div>
             <div className="flex items-center gap-3">
               {authPopupBlocked && typeof window !== 'undefined' && (
                 <a
@@ -1079,9 +1115,18 @@ function DzpfApp() {
               )}
               <button
                 type="button"
+                onClick={handleSignIn}
+                disabled={authBusy}
+                className="font-semibold text-[#0B5345] hover:underline cursor-pointer"
+              >
+                Retry
+              </button>
+              <button
+                type="button"
                 onClick={() => {
                   setAuthError('');
                   setAuthPopupBlocked(false);
+                  setAuthUnauthorizedDomain('');
                 }}
                 className="font-semibold text-red-700 hover:text-red-900 cursor-pointer"
               >
