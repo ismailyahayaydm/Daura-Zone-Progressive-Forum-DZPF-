@@ -102,9 +102,52 @@ export async function testFirestoreConnection(): Promise<'connected' | 'offline'
   }
 }
 
+export class AuthActionError extends Error {
+  code: string;
+  constructor(code: string, message: string) {
+    super(message);
+    this.code = code;
+    this.name = 'AuthActionError';
+  }
+}
+
 export async function signInWithGoogle(): Promise<User> {
-  const result = await signInWithPopup(auth, googleProvider);
-  return result.user;
+  try {
+    const result = await signInWithPopup(auth, googleProvider);
+    return result.user;
+  } catch (err: unknown) {
+    const code =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? String((err as { code?: unknown }).code || '')
+        : '';
+    if (
+      code === 'auth/popup-blocked' ||
+      code === 'auth/operation-not-supported-in-this-environment'
+    ) {
+      throw new AuthActionError(
+        code,
+        'Your browser or preview window blocked the Google sign-in popup. Open this app in a full Chrome/Safari tab to sign in.'
+      );
+    }
+    if (code === 'auth/unauthorized-domain') {
+      throw new AuthActionError(
+        code,
+        'This domain is not yet authorized in Firebase Authentication. Add it under Firebase Console → Authentication → Settings → Authorized domains.'
+      );
+    }
+    if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+      throw new AuthActionError(code, 'Google sign-in window was closed before completing.');
+    }
+    if (code === 'auth/network-request-failed') {
+      throw new AuthActionError(
+        code,
+        'Network error while signing in. Please check your internet connection and try again.'
+      );
+    }
+    const fallbackMsg =
+      err instanceof Error ? err.message : 'Unable to sign in with Google right now.';
+    throw new AuthActionError(code || 'auth/unknown', fallbackMsg);
+  }
 }
 
 export async function signOutUser(): Promise<void> {

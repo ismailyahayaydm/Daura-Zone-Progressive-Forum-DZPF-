@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
-import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { doc, deleteDoc } from 'firebase/firestore';
 import {
   LayoutDashboard,
   Users,
@@ -44,11 +44,10 @@ import {
 import {
   auth,
   db,
+  AuthActionError,
   signInWithGoogle,
   signOutUser,
   testFirestoreConnection,
-  handleFirestoreError,
-  OperationType,
 } from './lib/firebase.ts';
 import type {
   AdminAccount,
@@ -119,7 +118,24 @@ import {
 } from './components/OperationsViews.tsx';
 
 const PIE_COLORS = ['#0B5345', '#117A65', '#D4AC0D', '#1E8449', '#7D6608', '#52635D'];
-const CACHE_KEY_PREFIX = 'dzpf_offline_v2_';
+const CACHE_KEY_PREFIX = 'dzpf_offline_v3_';
+
+function clearLegacyCaches(): void {
+  try {
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const k = window.localStorage.key(i);
+      if (k && (k.startsWith('dzpf_offline_v1_') || k.startsWith('dzpf_offline_v2_'))) {
+        keysToRemove.push(k);
+      }
+    }
+    keysToRemove.forEach((k) => window.localStorage.removeItem(k));
+  } catch {
+    // Ignore storage access errors
+  }
+}
+
+clearLegacyCaches();
 
 function loadCached<T>(key: string, fallback: T): T {
   try {
@@ -139,23 +155,32 @@ function saveCached<T>(key: string, value: T): void {
   }
 }
 
+const GUEST_SESSION: RoleSession = {
+  uid: 'guest-member',
+  displayName: 'DZPF Member',
+  email: '',
+  role: 'member',
+  twoFactorEnabled: false,
+  isLiveAuth: false,
+};
+
 function DzpfApp() {
   const [language, setLanguage] = useState<Language>(() => loadCached('lang', 'en'));
-  const [section, setSection] = useState<AppSection>('dashboard');
+  const [section, setSection] = useState<AppSection>('member_home');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  // Auth & RBAC session state
+  // Auth & RBAC session state — defaults strictly to least-privilege Member/Guest until live Google Auth verifies an Admin
   const [authReady, setAuthReady] = useState(false);
-  const [session, setSession] = useState<RoleSession>({
-    uid: 'sample-chairman-uid',
-    displayName: 'Ismail Yahaya (Preview)',
-    email: 'ismailyahaya4real@gmail.com',
-    role: 'super_admin',
-    assignedLga: 'Ingawa',
-    assignedWard: 'Yandoma',
-    twoFactorEnabled: true,
-    isLiveAuth: false,
-  });
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState('');
+  const [authPopupBlocked, setAuthPopupBlocked] = useState(false);
+  const [authSession, setAuthSession] = useState<RoleSession>(GUEST_SESSION);
+  const [superAdminOverride, setSuperAdminOverride] = useState<{
+    role: UserRole;
+    assignedLga?: LgaName;
+    assignedWard?: string;
+    label?: string;
+  } | null>(null);
 
   // Domain state (non-sensitive cached locally for offline-first reading; full bank numbers/PINs/OTPs/tokens NEVER stored)
   const [members, setMembers] = useState<MemberRecord[]>(() => {
@@ -201,14 +226,30 @@ function DzpfApp() {
 
   const [idCardMember, setIdCardMember] = useState<MemberRecord | null>(null);
   const [quickOpenAddMember, setQuickOpenAddMember] = useState(false);
+  const [quickOpenMemberBankTab, setQuickOpenMemberBankTab] = useState(false);
   const [quickOpenAddFinance, setQuickOpenAddFinance] = useState(false);
   const [payoutMemberTargetId, setPayoutMemberTargetId] = useState('');
   const [seedingMessage, setSeedingMessage] = useState('');
-  const [memberPreviewActive, setMemberPreviewActive] = useState(false);
 
   const copy = t(language);
-  const canPreviewMemberPortal = !session.isLiveAuth || session.role === 'super_admin';
-  const isMemberMode = !isAdminRole(session.role) || (canPreviewMemberPortal && memberPreviewActive);
+  const isTrueSuperAdmin = authSession.isLiveAuth && authSession.role === 'super_admin';
+  const session: RoleSession = useMemo(() => {
+    if (isTrueSuperAdmin && superAdminOverride) {
+      return {
+        ...authSession,
+        role: superAdminOverride.role,
+        assignedLga: superAdminOverride.assignedLga,
+        assignedWard: superAdminOverride.assignedWard,
+      };
+    }
+    return authSession;
+  }, [authSession, isTrueSuperAdmin, superAdminOverride]);
+  const isMemberMode = !isAdminRole(session.role);
+
+  const adminAccountsRef = useRef(adminAccounts);
+  useEffect(() => {
+    adminAccountsRef.current = adminAccounts;
+  }, [adminAccounts]);
 
   // Persist safe non-sensitive cache for offline support
   useEffect(() => saveCached('lang', language), [language]);
@@ -223,51 +264,100 @@ function DzpfApp() {
     testFirestoreConnection();
     const unsub = onAuthStateChanged(auth, (firebaseUser) => {
       if (firebaseUser) {
+        const emailLower = (firebaseUser.email || '').toLowerCase();
         const isBootstrapAdmin =
-          firebaseUser.emailVerified && firebaseUser.email === 'ismailyahaya4real@gmail.com';
-        const matchedAdmin = adminAccounts.find(
-          (a) => a.active && a.email.toLowerCase() === (firebaseUser.email || '').toLowerCase()
-        );
+          firebaseUser.emailVerified && emailLower === 'ismailyahaya4real@gmail.com';
+        const matchedAdmin = firebaseUser.emailVerified
+          ? adminAccountsRef.current.find(
+              (a) => a.active && a.email.toLowerCase() === emailLower
+            )
+          : undefined;
         const resolvedRole: UserRole = isBootstrapAdmin
           ? 'super_admin'
           : matchedAdmin
           ? matchedAdmin.role
           : 'member';
-        setSession({
+        setAuthSession({
           uid: firebaseUser.uid,
           displayName: firebaseUser.displayName || firebaseUser.email || 'DZPF User',
           email: firebaseUser.email || '',
           role: resolvedRole,
           assignedLga: matchedAdmin?.assignedLga,
           assignedWard: matchedAdmin?.assignedWard,
-          twoFactorEnabled: true,
+          twoFactorEnabled: resolvedRole !== 'member',
           isLiveAuth: true,
         });
-        setMemberPreviewActive(false);
+        setSuperAdminOverride(null);
+        setAuthError('');
+        setAuthPopupBlocked(false);
         setSection(resolvedRole === 'member' ? 'member_home' : 'dashboard');
       } else {
-        setSession((prev) =>
-          prev.isLiveAuth
-            ? {
-                uid: 'sample-chairman-uid',
-                displayName: 'Ismail Yahaya (Preview)',
-                email: 'ismailyahaya4real@gmail.com',
-                role: 'super_admin',
-                assignedLga: 'Ingawa',
-                assignedWard: 'Yandoma',
-                twoFactorEnabled: true,
-                isLiveAuth: false,
-              }
-            : prev
-        );
-        setMemberPreviewActive(false);
+        setAuthSession(GUEST_SESSION);
+        setSuperAdminOverride(null);
+        setSection('member_home');
       }
       setAuthReady(true);
     });
     return unsub;
-  }, [adminAccounts]);
+  }, []);
 
-  // Enforce strict redirect if a member somehow lands on an admin route
+  // Re-evaluate live role if Super Admin updates the admin roster while a user is signed in
+  useEffect(() => {
+    if (!authSession.isLiveAuth || !authSession.email) return;
+    const emailLower = authSession.email.toLowerCase();
+    if (emailLower === 'ismailyahaya4real@gmail.com') return;
+    const matched = adminAccounts.find((a) => a.active && a.email.toLowerCase() === emailLower);
+    const nextRole: UserRole = matched ? matched.role : 'member';
+    if (
+      nextRole !== authSession.role ||
+      matched?.assignedLga !== authSession.assignedLga ||
+      matched?.assignedWard !== authSession.assignedWard
+    ) {
+      setAuthSession((prev) => ({
+        ...prev,
+        role: nextRole,
+        assignedLga: matched?.assignedLga,
+        assignedWard: matched?.assignedWard,
+      }));
+    }
+  }, [adminAccounts, authSession.isLiveAuth, authSession.email, authSession.role, authSession.assignedLga, authSession.assignedWard]);
+
+  const handleSignIn = async () => {
+    setAuthError('');
+    setAuthPopupBlocked(false);
+    setAuthBusy(true);
+    try {
+      await signInWithGoogle();
+    } catch (err) {
+      const code = err instanceof AuthActionError ? err.code : '';
+      setAuthPopupBlocked(
+        code === 'auth/popup-blocked' ||
+          code === 'auth/operation-not-supported-in-this-environment'
+      );
+      setAuthError(err instanceof Error ? err.message : 'Unable to sign in right now.');
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    setAuthError('');
+    setAuthPopupBlocked(false);
+    setAuthBusy(true);
+    setSuperAdminOverride(null);
+    setMobileMenuOpen(false);
+    try {
+      await signOutUser();
+      setAuthSession(GUEST_SESSION);
+      setSection('member_home');
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Unable to sign out right now.');
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  // Enforce strict redirect if any user or role lands on an unauthorized section
   useEffect(() => {
     const memberAllowed: AppSection[] = [
       'member_home',
@@ -285,6 +375,14 @@ function DzpfApp() {
     } else if (!isMemberMode && section.startsWith('member_')) {
       setSection('dashboard');
     } else if (section === 'invitations' && !canPerformAction(session, 'manage_documents')) {
+      setSection('dashboard');
+    } else if (section === 'finance' && !canPerformAction(session, 'view_finance')) {
+      setSection('dashboard');
+    } else if (section === 'security' && !canPerformAction(session, 'view_audit_logs')) {
+      setSection('dashboard');
+    } else if (section === 'settings' && !canPerformAction(session, 'manage_settings')) {
+      setSection('dashboard');
+    } else if (section === 'docs' && !canPerformAction(session, 'view_audit_logs')) {
       setSection('dashboard');
     }
   }, [isMemberMode, section, session]);
@@ -311,11 +409,25 @@ function DzpfApp() {
   );
 
   const activeMemberSelf = useMemo(() => {
+    if (isTrueSuperAdmin && superAdminOverride?.role === 'member') {
+      return (
+        members.find((m) => m.email?.toLowerCase() === 'ismailyahaya4real@gmail.com') ||
+        members[0] ||
+        null
+      );
+    }
+    if (!session.isLiveAuth) {
+      return null;
+    }
+    const emailLower = session.email.toLowerCase();
     return (
-      members.find((m) => m.ownerUid === session.uid) ||
-      (isMemberMode ? members.find((m) => m.id === 'mem-009') || null : members[0] || null)
+      members.find(
+        (m) =>
+          m.ownerUid === session.uid ||
+          (emailLower && m.email?.toLowerCase() === emailLower)
+      ) || null
     );
-  }, [members, session.uid, isMemberMode]);
+  }, [members, session.uid, session.email, session.isLiveAuth, isTrueSuperAdmin, superAdminOverride]);
 
   // KPI calculations across all 12 LGAs
   const lgaDistribution = useMemo(() => {
@@ -612,7 +724,7 @@ function DzpfApp() {
     const created: ComplaintRecord = {
       ...c,
       id: `cmp-${Date.now()}`,
-      caseRef: `DZPF-CMP-2026-${String(complaints.length + 5).padStart(3, '0')}`,
+      caseRef: `DZPF-CMP-2026-${String(complaints.length + 1).padStart(3, '0')}`,
       reporterUid: session.uid,
       reporterLabel: 'Confidential Reporter (Redacted)',
       status: 'Received',
@@ -635,44 +747,43 @@ function DzpfApp() {
     appendAudit('PRIVACY_REQUEST_CREATED', 'privacyRequests', created.id, `${req.requestType} request for ${req.memberId}.`);
   };
 
-  const handleSeedFirestore = async () => {
-    if (!auth.currentUser) return;
-    setSeedingMessage('Writing starter documents...');
+  const handleClearHistoryAndCache = async () => {
+    setSeedingMessage('Clearing history and cached records...');
     try {
-      const uid = auth.currentUser.uid;
-      await setDoc(doc(db, 'notices', 'seed-welcome'), {
-        title: 'DZPF Governance Platform Activated',
-        body: 'Welcome to the live Firestore workspace for Daura Zone Progressive Forum (12 LGAs).',
-        scopeLga: 'All 12 LGAs',
-        authorUid: uid,
-        createdAt: serverTimestamp(),
-      });
-      await setDoc(doc(db, 'events', 'seed-summit-2027'), {
-        title: '2027 Katsina North Grassroots Development Summit',
-        eventType: 'Summit',
-        lga: 'All 12 LGAs',
-        venue: 'Daura Civic Hall Auditorium',
-        date: '2027-01-16',
-        agenda: 'Annual strategic review and 12-LGA charter launch.',
-        status: 'Upcoming',
-        createdByUid: uid,
-        updatedAt: serverTimestamp(),
-      });
-      await setDoc(doc(db, 'auditLogs', `seed-init-${uid.slice(0, 8)}`), {
-        actorUid: uid,
-        actorName: session.displayName,
-        actorRole: session.role,
-        action: 'STARTER_SEED_COMPLETED',
-        targetCollection: 'notices',
-        targetId: 'seed-welcome',
-        summary: 'Initialized starter notice and event records in Firestore.',
-        timestamp: serverTimestamp(),
-      });
-      setSeedingMessage('Starter sample documents successfully written to Firestore.');
-    } catch (error) {
-      setSeedingMessage('Permission or rule error — see console log.');
-      handleFirestoreError(error, OperationType.WRITE, 'notices/seed-welcome');
+      const keysToRemove: string[] = [];
+      for (let i = 0; i < window.localStorage.length; i++) {
+        const k = window.localStorage.key(i);
+        if (k && k.startsWith('dzpf_offline_')) {
+          keysToRemove.push(k);
+        }
+      }
+      keysToRemove.forEach((k) => window.localStorage.removeItem(k));
+    } catch {
+      // Ignore storage access errors
     }
+
+    setMembers(INITIAL_MEMBERS);
+    setLeaders(INITIAL_LEADERS);
+    setAdminAccounts(INITIAL_ADMIN_ACCOUNTS);
+    setFinance(INITIAL_FINANCE);
+    setApprovals(INITIAL_APPROVAL_REQUESTS);
+    setDocuments(INITIAL_DOCUMENTS);
+    setEvents(INITIAL_EVENTS);
+    setNotices(INITIAL_NOTICES);
+    setComplaints(INITIAL_COMPLAINTS);
+    setPrivacyRequests(INITIAL_PRIVACY_REQUESTS);
+    setAuditLogs(INITIAL_AUDIT_LOGS);
+
+    if (auth.currentUser && isTrueSuperAdmin) {
+      try {
+        await deleteDoc(doc(db, 'notices', 'seed-welcome'));
+        await deleteDoc(doc(db, 'events', 'seed-summit-2027'));
+      } catch {
+        // Ignore if sample docs were never created
+      }
+    }
+
+    setSeedingMessage('All history, financial records, unsubmitted sample names, and cached entries have been cleared.');
   };
 
   // STRICT SEPARATION: Members NEVER see admin items, treasury, leadership editor, audit logs, or settings!
@@ -702,9 +813,8 @@ function DzpfApp() {
     items.push({ id: 'documents', label: copy.nav.documents, icon: FileText });
     items.push({ id: 'events', label: copy.nav.events, icon: Calendar });
     items.push({ id: 'notices', label: copy.nav.notices, icon: Bell });
-    items.push({ id: 'docs', label: copy.nav.docs, icon: BookOpen });
 
-    // Strictly Admin-only tools grouped under Administration
+    // Strictly Admin-only tools gated by role permissions
     if (canPerformAction(session, 'manage_documents')) {
       items.push({
         id: 'invitations',
@@ -715,8 +825,11 @@ function DzpfApp() {
     }
     if (canPerformAction(session, 'view_audit_logs')) {
       items.push({ id: 'security', label: copy.nav.security, icon: ShieldCheck, group: 'admin' });
+      items.push({ id: 'docs', label: copy.nav.docs, icon: BookOpen, group: 'admin' });
     }
-    items.push({ id: 'settings', label: copy.nav.settings, icon: Settings, group: 'admin' });
+    if (canPerformAction(session, 'manage_settings')) {
+      items.push({ id: 'settings', label: copy.nav.settings, icon: Settings, group: 'admin' });
+    }
     return items;
   }, [isMemberMode, language, copy.nav, session]);
 
@@ -738,7 +851,7 @@ function DzpfApp() {
           />
           <div className="min-w-0">
             <div className="font-display font-bold text-base tracking-tight truncate">
-              {isMemberMode ? 'DZPF Member' : 'DZPF Admin'}
+              {isMemberMode ? 'DZPF Portal' : 'DZPF Executive'}
             </div>
             <div className="text-[11px] text-[#FCF6DE]/90 truncate">Daura Zone · 12 LGAs</div>
           </div>
@@ -754,7 +867,7 @@ function DzpfApp() {
               <div key={item.id}>
                 {showAdminHeader && (
                   <div className="pt-3 pb-1.5 px-3 mt-2 border-t border-white/10 text-[10px] font-bold uppercase tracking-[0.16em] text-[#FCF6DE]/75">
-                    {language === 'ha' ? 'Gudanarwa (Admin)' : 'Admin'}
+                    {language === 'ha' ? 'Gudanarwa' : 'Administration'}
                   </div>
                 )}
                 <button
@@ -782,42 +895,41 @@ function DzpfApp() {
               className="w-8 h-8 rounded-full object-cover bg-white shrink-0"
             />
             <div className="min-w-0">
-              <div className="font-semibold text-white truncate">{session.displayName}</div>
+              <div className="font-semibold text-white truncate">
+                {activeMemberSelf?.fullName || session.displayName}
+              </div>
               <div className="text-[#FCF6DE]/80 truncate text-[11px]">
-                {ROLE_LABELS[session.role][language]}
+                {isMemberMode
+                  ? activeMemberSelf?.memberId || (session.isLiveAuth ? session.email : 'Daura Zone Portal')
+                  : ROLE_LABELS[session.role][language]}
               </div>
             </div>
           </div>
 
           <button
-            onClick={() => (session.isLiveAuth ? signOutUser() : signInWithGoogle())}
-            className="w-full mt-1 inline-flex items-center justify-center gap-2 px-3 py-2 bg-[#D4AC0D] text-[#07382F] font-semibold rounded-lg hover:bg-[#c29d0c] transition-colors cursor-pointer"
+            onClick={() => (session.isLiveAuth ? handleSignOut() : handleSignIn())}
+            disabled={authBusy}
+            className="w-full mt-1 inline-flex items-center justify-center gap-2 px-3 py-2 bg-[#D4AC0D] text-[#07382F] font-semibold rounded-lg hover:bg-[#c29d0c] disabled:opacity-60 transition-colors cursor-pointer"
           >
             {session.isLiveAuth ? <LogOut className="w-3.5 h-3.5" /> : <LogIn className="w-3.5 h-3.5" />}
-            {session.isLiveAuth ? copy.actions.signOut : copy.actions.signIn}
+            {authBusy
+              ? 'Please wait...'
+              : session.isLiveAuth
+              ? copy.actions.signOut
+              : copy.actions.signIn}
           </button>
 
-          {/* Quiet exit back to Admin Portal ONLY for preview/super_admin — never shown to real members */}
-          {canPreviewMemberPortal && isMemberMode && (
+          {/* Return control visible ONLY to verified live Super Admin when testing a view */}
+          {isTrueSuperAdmin && superAdminOverride && (
             <button
               type="button"
               onClick={() => {
-                setMemberPreviewActive(false);
-                if (!isAdminRole(session.role)) {
-                  setSession((prev) => ({
-                    ...prev,
-                    uid: 'sample-chairman-uid',
-                    displayName: 'Ismail Yahaya (Preview)',
-                    role: 'super_admin',
-                    assignedLga: 'Ingawa',
-                    assignedWard: 'Yandoma',
-                  }));
-                }
+                setSuperAdminOverride(null);
                 setSection('dashboard');
               }}
-              className="w-full text-[11px] text-[#FCF6DE]/85 hover:text-[#FCF6DE] underline underline-offset-2 pt-1 cursor-pointer"
+              className="w-full text-[11px] text-[#FCF6DE]/90 hover:text-[#FCF6DE] underline underline-offset-2 pt-1 cursor-pointer"
             >
-              Back to Admin Portal
+              Return to Super Admin
             </button>
           )}
         </div>
@@ -837,7 +949,7 @@ function DzpfApp() {
                   className="w-8 h-8 rounded-full object-cover bg-white"
                 />
                 <span className="font-display font-bold">
-                  {isMemberMode ? 'DZPF Member' : 'DZPF Admin'}
+                  {isMemberMode ? 'DZPF Portal' : 'DZPF Executive'}
                 </span>
               </div>
               <button onClick={() => setMobileMenuOpen(false)} className="p-1 text-white/80">
@@ -853,7 +965,7 @@ function DzpfApp() {
                   <div key={item.id}>
                     {showAdminHeader && (
                       <div className="pt-3 pb-1.5 px-3 mt-2 border-t border-white/10 text-[10px] font-bold uppercase tracking-[0.16em] text-[#FCF6DE]/75">
-                        {language === 'ha' ? 'Gudanarwa (Admin)' : 'Admin'}
+                        {language === 'ha' ? 'Gudanarwa' : 'Administration'}
                       </div>
                     )}
                     <button
@@ -871,33 +983,28 @@ function DzpfApp() {
             </nav>
             <div className="p-4 border-t border-white/10 space-y-2">
               <button
-                onClick={() => (session.isLiveAuth ? signOutUser() : signInWithGoogle())}
-                className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 bg-[#D4AC0D] text-[#07382F] font-semibold rounded-lg text-xs cursor-pointer"
+                onClick={() => (session.isLiveAuth ? handleSignOut() : handleSignIn())}
+                disabled={authBusy}
+                className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 bg-[#D4AC0D] text-[#07382F] font-semibold rounded-lg text-xs disabled:opacity-60 cursor-pointer"
               >
                 {session.isLiveAuth ? <LogOut className="w-3.5 h-3.5" /> : <LogIn className="w-3.5 h-3.5" />}
-                {session.isLiveAuth ? copy.actions.signOut : copy.actions.signIn}
+                {authBusy
+                  ? 'Please wait...'
+                  : session.isLiveAuth
+                  ? copy.actions.signOut
+                  : copy.actions.signIn}
               </button>
-              {canPreviewMemberPortal && isMemberMode && (
+              {isTrueSuperAdmin && superAdminOverride && (
                 <button
                   type="button"
                   onClick={() => {
-                    setMemberPreviewActive(false);
+                    setSuperAdminOverride(null);
                     setMobileMenuOpen(false);
-                    if (!isAdminRole(session.role)) {
-                      setSession((prev) => ({
-                        ...prev,
-                        uid: 'sample-chairman-uid',
-                        displayName: 'Ismail Yahaya (Preview)',
-                        role: 'super_admin',
-                        assignedLga: 'Ingawa',
-                        assignedWard: 'Yandoma',
-                      }));
-                    }
                     setSection('dashboard');
                   }}
                   className="w-full text-[11px] text-[#FCF6DE]/90 underline underline-offset-2 cursor-pointer"
                 >
-                  Back to Admin Portal
+                  Return to Super Admin
                 </button>
               )}
             </div>
@@ -939,64 +1046,75 @@ function DzpfApp() {
               {language === 'en' ? 'HA' : 'EN'}
             </button>
             <button
-              onClick={() => (session.isLiveAuth ? signOutUser() : signInWithGoogle())}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold bg-[#D4AC0D] text-[#07382F] rounded-lg hover:bg-[#c29d0c] whitespace-nowrap cursor-pointer"
+              onClick={() => (session.isLiveAuth ? handleSignOut() : handleSignIn())}
+              disabled={authBusy}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold bg-[#D4AC0D] text-[#07382F] rounded-lg hover:bg-[#c29d0c] disabled:opacity-60 whitespace-nowrap cursor-pointer"
             >
               {session.isLiveAuth ? <LogOut className="w-3.5 h-3.5" /> : <LogIn className="w-3.5 h-3.5" />}
               <span className="hidden sm:inline">
-                {session.isLiveAuth ? copy.actions.signOut : copy.actions.signIn}
+                {authBusy
+                  ? 'Please wait...'
+                  : session.isLiveAuth
+                  ? copy.actions.signOut
+                  : copy.actions.signIn}
               </span>
             </button>
           </div>
         </header>
 
-        {/* Quiet notice ONLY for Admin preview mode */}
-        {!session.isLiveAuth && !isMemberMode && authReady && (
-          <div className="no-print bg-[#FCF6DE] border-b border-[#D4AC0D]/40 px-4 sm:px-6 py-2 text-xs text-[#0F1E1A] flex flex-wrap items-center justify-between gap-2">
-            <span>{copy.sampleBanner}</span>
-            <button
-              onClick={() => setSection('settings')}
-              className="font-semibold text-[#0B5345] underline underline-offset-2 whitespace-nowrap cursor-pointer"
-            >
-              Manage Admins & Test All 8 Roles
-            </button>
+        {/* Auth feedback banner (shown clearly if sign-in popup is blocked or domain needs authorization) */}
+        {authError && (
+          <div className="no-print bg-red-50 border-b border-red-200 px-4 sm:px-6 py-2.5 text-xs text-red-800 flex flex-wrap items-center justify-between gap-2">
+            <span>{authError}</span>
+            <div className="flex items-center gap-3">
+              {authPopupBlocked && typeof window !== 'undefined' && (
+                <a
+                  href={window.location.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-bold text-[#0B5345] underline underline-offset-2 whitespace-nowrap"
+                >
+                  Open App in New Tab to Sign In →
+                </a>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthError('');
+                  setAuthPopupBlocked(false);
+                }}
+                className="font-semibold text-red-700 hover:text-red-900 cursor-pointer"
+              >
+                Dismiss
+              </button>
+            </div>
           </div>
         )}
 
-        {/* Clear return bar ONLY when super_admin or preview sandbox is viewing the Member Portal */}
-        {canPreviewMemberPortal && isMemberMode && (
+        {/* Return bar visible ONLY to verified live Super Admin when testing another view */}
+        {isTrueSuperAdmin && superAdminOverride && (
           <div className="no-print bg-[#EAF2EF] border-b border-[#0B5345]/25 px-4 sm:px-6 py-2 text-xs text-[#0B5345] flex flex-wrap items-center justify-between gap-2">
             <span className="font-medium">
-              {language === 'ha'
-                ? 'Kana kallon shafin Membobi (My Portal, Bayanin Banki, Biya da Tallafi).'
-                : 'Previewing Member Portal — open the menu to view My Profile, My Bank Details, Dues & Payouts, and Events.'}
+              Viewing as: <strong>{superAdminOverride.label || ROLE_LABELS[session.role].en}</strong>
             </span>
             <button
               type="button"
               onClick={() => {
-                setMemberPreviewActive(false);
-                if (!isAdminRole(session.role)) {
-                  setSession((prev) => ({
-                    ...prev,
-                    uid: 'sample-chairman-uid',
-                    displayName: 'Ismail Yahaya (Preview)',
-                    role: 'super_admin',
-                    assignedLga: 'Ingawa',
-                    assignedWard: 'Yandoma',
-                  }));
-                }
+                setSuperAdminOverride(null);
                 setSection('dashboard');
               }}
               className="font-bold text-[#0B5345] underline underline-offset-2 whitespace-nowrap cursor-pointer"
             >
-              Back to Admin Portal
+              Return to Super Admin
             </button>
           </div>
         )}
 
         {/* Active View */}
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
-          {isMemberMode ? (
+          {!authReady ? (
+            <div className="py-16 text-center text-sm text-[#52635D]">Loading portal...</div>
+          ) : isMemberMode ? (
             <MemberPortalView
               section={section}
               member={activeMemberSelf}
@@ -1020,8 +1138,8 @@ function DzpfApp() {
               onUpdateOwnProfile={handleUpdateOwnProfile}
               onAddComplaint={handleAddComplaint}
               onSubmitPrivacyRequest={handleSubmitPrivacyRequest}
-              onSignIn={() => signInWithGoogle()}
-              onSignOut={() => signOutUser()}
+              onSignIn={handleSignIn}
+              onSignOut={handleSignOut}
             />
           ) : (
             <>
@@ -1146,11 +1264,11 @@ function DzpfApp() {
                       <Megaphone className="w-3.5 h-3.5 text-[#A68608]" />
                       {copy.actions.publishNotice}
                     </button>
-                    {canPreviewMemberPortal && (
+                    {isTrueSuperAdmin && (
                       <button
                         type="button"
                         onClick={() => {
-                          setMemberPreviewActive(true);
+                          setSuperAdminOverride({ role: 'member', label: 'Member Portal' });
                           setSection('member_home');
                         }}
                         className="inline-flex items-center gap-2 px-4 py-2 border border-[#0B5345]/40 text-[#0B5345] bg-white text-xs font-semibold rounded-lg hover:bg-[#EAF2EF] whitespace-nowrap cursor-pointer"
@@ -1240,14 +1358,20 @@ function DzpfApp() {
                           View all
                         </button>
                       </div>
-                      {events.slice(0, 3).map((ev) => (
-                        <div key={ev.id} className="border-b border-[#DCE3E0] last:border-0 pb-3 last:pb-0">
-                          <div className="text-sm font-semibold text-[#0F1E1A]">{ev.title}</div>
-                          <div className="text-xs text-[#52635D] mt-0.5">
-                            {ev.date} · {ev.venue} · {ev.lga}
+                      {events.length === 0 ? (
+                        <p className="text-xs text-[#52635D] py-2">
+                          No events or meetings recorded yet.
+                        </p>
+                      ) : (
+                        events.slice(0, 3).map((ev) => (
+                          <div key={ev.id} className="border-b border-[#DCE3E0] last:border-0 pb-3 last:pb-0">
+                            <div className="text-sm font-semibold text-[#0F1E1A]">{ev.title}</div>
+                            <div className="text-xs text-[#52635D] mt-0.5">
+                              {ev.date} · {ev.venue} · {ev.lga}
+                            </div>
                           </div>
-                        </div>
-                      ))}
+                        ))
+                      )}
                     </div>
 
                     <div className="bg-white border border-[#DCE3E0] rounded-xl p-5 space-y-3">
@@ -1337,6 +1461,7 @@ function DzpfApp() {
                   language={language}
                   onAddMember={handleAddMember}
                   onUpdateStatus={handleUpdateMemberStatus}
+                  onUpdateBankDetails={handleUpdateMemberBankDetails}
                   onViewIdCard={(m) => setIdCardMember(m)}
                   onSendMoney={(m) => {
                     setPayoutMemberTargetId(m.id);
@@ -1348,10 +1473,12 @@ function DzpfApp() {
                   }
                   openAddOnMount={quickOpenAddMember}
                   onConsumeOpenAdd={() => setQuickOpenAddMember(false)}
+                  openBankTabOnMount={quickOpenMemberBankTab}
+                  onConsumeOpenBankTab={() => setQuickOpenMemberBankTab(false)}
                 />
               )}
 
-              {section === 'finance' && (
+              {section === 'finance' && canPerformAction(session, 'view_finance') && (
                 <FinanceView
                   records={finance}
                   members={scopedMembers}
@@ -1367,6 +1494,10 @@ function DzpfApp() {
                   onConsumeOpenAdd={() => setQuickOpenAddFinance(false)}
                   initialPayoutMemberId={payoutMemberTargetId}
                   onConsumeInitialPayoutMember={() => setPayoutMemberTargetId('')}
+                  onOpenMemberBankDetails={() => {
+                    setQuickOpenMemberBankTab(true);
+                    setSection('members');
+                  }}
                 />
               )}
 
@@ -1422,7 +1553,7 @@ function DzpfApp() {
                 />
               )}
 
-              {section === 'security' && (
+              {section === 'security' && canPerformAction(session, 'view_audit_logs') && (
                 <SecurityPrivacyView
                   auditLogs={auditLogs}
                   privacyRequests={privacyRequests}
@@ -1437,35 +1568,34 @@ function DzpfApp() {
                 />
               )}
 
-              {section === 'docs' && <BlueprintDocsView language={language} />}
+              {section === 'docs' && canPerformAction(session, 'view_audit_logs') && (
+                <BlueprintDocsView language={language} />
+              )}
 
-              {section === 'settings' && (
+              {section === 'settings' && canPerformAction(session, 'manage_settings') && (
                 <SettingsView
                   session={session}
                   language={language}
+                  isTrueSuperAdmin={isTrueSuperAdmin}
                   adminAccounts={adminAccounts}
                   onAddAdmin={handleAddAdmin}
                   onToggleAdminActive={handleToggleAdminActive}
                   onSwitchPreviewRole={(role: UserRole, lga?: LgaName, ward?: string) => {
-                    setSession((prev) => ({
-                      ...prev,
-                      uid:
-                        role === 'super_admin'
-                          ? 'sample-chairman-uid'
-                          : role === 'treasurer'
-                          ? 'sample-treasurer-uid'
-                          : `sample-${role}-uid`,
-                      displayName:
-                        role === 'member'
-                          ? 'Abbubakar 2go (Member Preview)'
-                          : `${ROLE_LABELS[role].en} (Preview)`,
+                    if (!isTrueSuperAdmin) return;
+                    if (role === 'super_admin') {
+                      setSuperAdminOverride(null);
+                      setSection('dashboard');
+                      return;
+                    }
+                    setSuperAdminOverride({
                       role,
                       assignedLga: lga,
                       assignedWard: ward,
-                    }));
+                      label: `${ROLE_LABELS[role].en}${lga ? ` (${lga}${ward ? ` / ${ward}` : ''})` : ''}`,
+                    });
                     setSection(role === 'member' ? 'member_home' : 'dashboard');
                   }}
-                  onSeedSampleToFirestore={handleSeedFirestore}
+                  onClearHistoryAndCache={handleClearHistoryAndCache}
                   seedingMessage={seedingMessage}
                 />
               )}

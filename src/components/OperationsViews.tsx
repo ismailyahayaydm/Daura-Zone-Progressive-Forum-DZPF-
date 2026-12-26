@@ -651,24 +651,32 @@ export function SecurityPrivacyView({
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#DCE3E0]">
-                {auditLogs.map((log) => (
-                  <tr key={log.id} className="hover:bg-[#F9FBFA]">
-                    <td className="py-2.5 px-4 font-mono whitespace-nowrap text-[#52635D]">
-                      {log.timestamp}
+                {auditLogs.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="py-8 text-center text-sm text-[#52635D]">
+                      No audit history recorded yet.
                     </td>
-                    <td className="py-2.5 px-4">
-                      <div className="font-medium text-[#0F1E1A]">{log.actorName}</div>
-                      <div className="text-[11px] text-[#52635D]">{log.actorRole}</div>
-                    </td>
-                    <td className="py-2.5 px-4 font-mono text-[#0B5345] whitespace-nowrap">
-                      {log.action}
-                    </td>
-                    <td className="py-2.5 px-4 font-mono text-[#52635D] whitespace-nowrap">
-                      {log.targetCollection}/{log.targetId}
-                    </td>
-                    <td className="py-2.5 px-4 text-[#0F1E1A]">{log.summary}</td>
                   </tr>
-                ))}
+                ) : (
+                  auditLogs.map((log) => (
+                    <tr key={log.id} className="hover:bg-[#F9FBFA]">
+                      <td className="py-2.5 px-4 font-mono whitespace-nowrap text-[#52635D]">
+                        {log.timestamp}
+                      </td>
+                      <td className="py-2.5 px-4">
+                        <div className="font-medium text-[#0F1E1A]">{log.actorName}</div>
+                        <div className="text-[11px] text-[#52635D]">{log.actorRole}</div>
+                      </td>
+                      <td className="py-2.5 px-4 font-mono text-[#0B5345] whitespace-nowrap">
+                        {log.action}
+                      </td>
+                      <td className="py-2.5 px-4 font-mono text-[#52635D] whitespace-nowrap">
+                        {log.targetCollection}/{log.targetId}
+                      </td>
+                      <td className="py-2.5 px-4 text-[#0F1E1A]">{log.summary}</td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
@@ -680,38 +688,42 @@ export function SecurityPrivacyView({
         <h3 className="text-sm font-bold text-[#0F1E1A]">
           NDPA Personal Data Correction / Deletion Requests
         </h3>
-        {privacyRequests.map((req) => (
-          <div
-            key={req.id}
-            className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border border-[#DCE3E0] rounded-lg p-3 text-xs"
-          >
-            <div>
-              <div className="font-semibold text-[#0F1E1A]">
-                {req.requestType} — {req.memberName} ({req.memberId})
+        {privacyRequests.length === 0 ? (
+          <p className="text-xs text-[#52635D]">No privacy requests submitted yet.</p>
+        ) : (
+          privacyRequests.map((req) => (
+            <div
+              key={req.id}
+              className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border border-[#DCE3E0] rounded-lg p-3 text-xs"
+            >
+              <div>
+                <div className="font-semibold text-[#0F1E1A]">
+                  {req.requestType} — {req.memberName} ({req.memberId})
+                </div>
+                <div className="text-[#52635D] mt-0.5">{req.details}</div>
+                <div className="text-[11px] text-[#52635D] mt-0.5">
+                  {req.createdAt} · Status: <strong>{req.status}</strong>
+                </div>
               </div>
-              <div className="text-[#52635D] mt-0.5">{req.details}</div>
-              <div className="text-[11px] text-[#52635D] mt-0.5">
-                {req.createdAt} · Status: <strong>{req.status}</strong>
-              </div>
+              {(session.role === 'super_admin' || session.role === 'secretary') && req.status === 'Open' && (
+                <div className="flex gap-2 shrink-0">
+                  <button
+                    onClick={() => onUpdatePrivacyStatus(req.id, 'Completed')}
+                    className="px-3 py-1 bg-[#0B5345] text-white rounded-md font-medium"
+                  >
+                    Mark Completed
+                  </button>
+                  <button
+                    onClick={() => onUpdatePrivacyStatus(req.id, 'Declined')}
+                    className="px-3 py-1 border border-[#DCE3E0] rounded-md font-medium text-[#52635D]"
+                  >
+                    Decline
+                  </button>
+                </div>
+              )}
             </div>
-            {(session.role === 'super_admin' || session.role === 'secretary') && req.status === 'Open' && (
-              <div className="flex gap-2 shrink-0">
-                <button
-                  onClick={() => onUpdatePrivacyStatus(req.id, 'Completed')}
-                  className="px-3 py-1 bg-[#0B5345] text-white rounded-md font-medium"
-                >
-                  Mark Completed
-                </button>
-                <button
-                  onClick={() => onUpdatePrivacyStatus(req.id, 'Declined')}
-                  className="px-3 py-1 border border-[#DCE3E0] rounded-md font-medium text-[#52635D]"
-                >
-                  Decline
-                </button>
-              </div>
-            )}
-          </div>
-        ))}
+          ))
+        )}
       </div>
     </div>
   );
@@ -826,24 +838,26 @@ export function BlueprintDocsView({ language }: { language: Language }) {
 export function SettingsView({
   session,
   language,
+  isTrueSuperAdmin,
   adminAccounts,
   onAddAdmin,
   onToggleAdminActive,
   onSwitchPreviewRole,
-  onSeedSampleToFirestore,
+  onClearHistoryAndCache,
   seedingMessage,
 }: {
   session: RoleSession;
   language: Language;
+  isTrueSuperAdmin: boolean;
   adminAccounts: AdminAccount[];
   onAddAdmin: (admin: Omit<AdminAccount, 'id' | 'addedAt'>) => void;
   onToggleAdminActive: (id: string) => void;
   onSwitchPreviewRole: (role: UserRole, lga?: LgaName, ward?: string) => void;
-  onSeedSampleToFirestore: () => void;
+  onClearHistoryAndCache: () => void;
   seedingMessage: string;
 }) {
   const copy = t(language);
-  const canManageSettings = session.role === 'super_admin' || session.role === 'state_admin';
+  const canManageSettings = isTrueSuperAdmin && session.role === 'super_admin';
   const [admName, setAdmName] = useState('');
   const [admEmail, setAdmEmail] = useState('');
   const [admRole, setAdmRole] = useState<Exclude<UserRole, 'member'>>('lga_admin');
@@ -1026,60 +1040,59 @@ export function SettingsView({
         </div>
       )}
 
-      {/* Role Switcher for Testing All 8 Roles */}
-      <div className="bg-white border border-[#DCE3E0] rounded-xl p-6 space-y-4">
-        <div>
-          <h3 className="text-base font-bold text-[#0F1E1A]">
-            Interactive Role & Scope Tester (All 8 Roles)
-          </h3>
-          <p className="text-xs text-[#52635D] mt-0.5">
-            Active preview identity: <strong>{ROLE_LABELS[session.role].en}</strong>
-            {session.assignedLga ? ` · ${session.assignedLga}` : ''}
-            {session.assignedWard ? ` / ${session.assignedWard}` : ''}. Switch below to verify Ward/LGA isolation, restricted finance, confidential complaints, and read-only Auditor mode.
-          </p>
-        </div>
+      {/* Role Scope Verifier — Strictly visible ONLY to verified Super Admin */}
+      {isTrueSuperAdmin && (
+        <div className="bg-white border border-[#DCE3E0] rounded-xl p-6 space-y-4">
+          <div>
+            <h3 className="text-base font-bold text-[#0F1E1A]">
+              Super Admin Role &amp; Scope Tester (All 8 Roles)
+            </h3>
+            <p className="text-xs text-[#52635D] mt-0.5">
+              Active view: <strong>{ROLE_LABELS[session.role].en}</strong>
+              {session.assignedLga ? ` · ${session.assignedLga}` : ''}
+              {session.assignedWard ? ` / ${session.assignedWard}` : ''}. Regular members and non-super-admins never see this panel.
+            </p>
+          </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {presets.map((p) => {
-            const active =
-              session.role === p.role &&
-              session.assignedLga === p.lga &&
-              session.assignedWard === p.ward;
-            return (
-              <button
-                key={p.label}
-                onClick={() => onSwitchPreviewRole(p.role, p.lga, p.ward)}
-                className={`text-left p-3.5 rounded-xl border transition-colors ${
-                  active
-                    ? 'border-[#0B5345] bg-[#EAF2EF]'
-                    : 'border-[#DCE3E0] bg-white hover:bg-[#F9FBFA]'
-                }`}
-              >
-                <div className="text-sm font-bold text-[#0F1E1A]">{p.label}</div>
-                <div className="text-xs text-[#52635D] mt-0.5">{p.desc}</div>
-              </button>
-            );
-          })}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {presets.map((p) => {
+              const active =
+                session.role === p.role &&
+                session.assignedLga === p.lga &&
+                session.assignedWard === p.ward;
+              return (
+                <button
+                  key={p.label}
+                  onClick={() => onSwitchPreviewRole(p.role, p.lga, p.ward)}
+                  className={`text-left p-3.5 rounded-xl border transition-colors cursor-pointer ${
+                    active
+                      ? 'border-[#0B5345] bg-[#EAF2EF]'
+                      : 'border-[#DCE3E0] bg-white hover:bg-[#F9FBFA]'
+                  }`}
+                >
+                  <div className="text-sm font-bold text-[#0F1E1A]">{p.label}</div>
+                  <div className="text-xs text-[#52635D] mt-0.5">{p.desc}</div>
+                </button>
+              );
+            })}
+          </div>
         </div>
-      </div>
+      )}
 
-      {/* Firestore Data Initialization */}
+      {/* Clean Reset & Firestore Cleanup */}
       <div className="bg-white border border-[#DCE3E0] rounded-xl p-6 space-y-3">
-        <h3 className="text-base font-bold text-[#0F1E1A]">Live Firestore Initialization</h3>
+        <h3 className="text-base font-bold text-[#0F1E1A]">Clear History &amp; Reset Cache</h3>
         <p className="text-xs text-[#52635D] leading-relaxed">
-          When signed in with Google as the bootstrapped Super Admin, you may write a small starter batch of sample DZPF leadership/event records directly into your provisioned Firestore database.
+          Wipes all local session history (financial records, events, notices, complaints, audit logs, and cached browser data) and removes any previously seeded sample notice/event docs from Firestore while preserving your submitted 28 DZPF members and official structure.
         </p>
         <div className="flex flex-wrap items-center gap-3">
           <button
-            onClick={onSeedSampleToFirestore}
-            disabled={!session.isLiveAuth}
-            className="px-4 py-2 bg-[#0B5345] text-white text-sm font-medium rounded-lg hover:bg-[#07382F] disabled:opacity-45"
+            type="button"
+            onClick={onClearHistoryAndCache}
+            className="px-4 py-2 bg-[#0B5345] text-white text-sm font-medium rounded-lg hover:bg-[#07382F] cursor-pointer"
           >
-            Initialize Starter Sample Docs in Firestore
+            Clear All History &amp; Reset Cache
           </button>
-          {!session.isLiveAuth && (
-            <span className="text-xs text-[#52635D]">Sign in with Google first to write to Firestore.</span>
-          )}
         </div>
         {seedingMessage && <p className="text-xs font-medium text-[#0B5345]">{seedingMessage}</p>}
       </div>

@@ -11,11 +11,13 @@ import {
   History,
   Building2,
   Send,
+  Landmark,
 } from 'lucide-react';
 import type {
   FinanceRecord,
   Language,
   LgaName,
+  MemberBankDetails,
   MemberRecord,
   PrivacyRequestRecord,
   RoleSession,
@@ -28,10 +30,11 @@ import {
   downloadTextFile,
   formatNgn,
   generateMemberId,
+  maskAccountNumber,
   maskNin,
 } from '../lib/dzpfUtils.ts';
 import { t } from '../lib/i18n.ts';
-import { DZPF_ASSETS } from '../data/dzpfSeed.ts';
+import { DZPF_ASSETS, NIGERIAN_BANKS } from '../data/dzpfSeed.ts';
 import { AiRewriteButton } from './AiRewriteButton.tsx';
 
 interface MembersViewProps {
@@ -41,11 +44,14 @@ interface MembersViewProps {
   language: Language;
   onAddMember: (member: Omit<MemberRecord, 'id' | 'history'>) => void;
   onUpdateStatus: (memberId: string, status: MemberRecord['status'], reason?: string) => void;
+  onUpdateBankDetails?: (memberDocId: string, details: MemberBankDetails) => void;
   onViewIdCard: (member: MemberRecord) => void;
   onSubmitPrivacyRequest: (req: Omit<PrivacyRequestRecord, 'id' | 'createdAt' | 'status'>) => void;
   onLogAction: (action: string, targetId: string, summary: string) => void;
   openAddOnMount?: boolean;
   onConsumeOpenAdd?: () => void;
+  openBankTabOnMount?: boolean;
+  onConsumeOpenBankTab?: () => void;
   onSendMoney?: (member: MemberRecord) => void;
 }
 
@@ -56,18 +62,23 @@ export function MembersView({
   language,
   onAddMember,
   onUpdateStatus,
+  onUpdateBankDetails,
   onViewIdCard,
   onSubmitPrivacyRequest,
   onLogAction,
   openAddOnMount,
   onConsumeOpenAdd,
+  openBankTabOnMount,
+  onConsumeOpenBankTab,
   onSendMoney,
 }: MembersViewProps) {
   const copy = t(language);
   const canManage = canPerformAction(session, 'manage_members');
+  const canRecordFinance = canPerformAction(session, 'record_finance');
+  const canEditBank = Boolean(onUpdateBankDetails && (canManage || canRecordFinance));
   const canExport = canPerformAction(session, 'export_csv');
-  const [subTab, setSubTab] = useState<'directory' | 'applications' | 'hierarchy' | 'portal'>(
-    session.role === 'member' ? 'portal' : 'directory'
+  const [subTab, setSubTab] = useState<'directory' | 'bank_details' | 'applications' | 'hierarchy' | 'portal'>(
+    session.role === 'member' ? 'portal' : openBankTabOnMount ? 'bank_details' : 'directory'
   );
   const [search, setSearch] = useState('');
   const [lgaFilter, setLgaFilter] = useState('All');
@@ -80,6 +91,14 @@ export function MembersView({
   const [suspendTarget, setSuspendTarget] = useState<MemberRecord | null>(null);
   const [suspendReason, setSuspendReason] = useState('');
   const [historyMember, setHistoryMember] = useState<MemberRecord | null>(null);
+  const [bankTarget, setBankTarget] = useState<MemberRecord | null>(null);
+  const [bankProceedSend, setBankProceedSend] = useState(false);
+  const [bankSelect, setBankSelect] = useState('');
+  const [customBankName, setCustomBankName] = useState('');
+  const [bankAccountName, setBankAccountName] = useState('');
+  const [bankAccountNumber, setBankAccountNumber] = useState('');
+  const [bankConsent, setBankConsent] = useState(false);
+  const [bankModalError, setBankModalError] = useState('');
   const [privacyType, setPrivacyType] = useState<PrivacyRequestRecord['requestType']>('Correction');
   const [privacyDetails, setPrivacyDetails] = useState('');
   const [privacySubmitted, setPrivacySubmitted] = useState(false);
@@ -88,6 +107,13 @@ export function MembersView({
     setTimeout(() => {
       setShowAdd(true);
       onConsumeOpenAdd();
+    }, 0);
+  }
+
+  if (openBankTabOnMount && onConsumeOpenBankTab) {
+    setTimeout(() => {
+      setSubTab('bank_details');
+      onConsumeOpenBankTab();
     }, 0);
   }
 
@@ -132,7 +158,71 @@ export function MembersView({
   const wardOptions = lgaFilter !== 'All' ? LGA_MAP[lgaFilter as LgaName]?.wards || [] : [];
   const formWards = LGA_MAP[form.lga]?.wards || [];
   const pendingCount = members.filter((m) => m.status === 'Pending').length;
+  const linkedBankCount = members.filter(
+    (m) => m.bankDetails?.payoutConsent && m.bankDetails?.accountNumberMasked
+  ).length;
   const selfMember = members.find((m) => m.ownerUid === session.uid) || members[0];
+
+  const openBankModal = (m: MemberRecord, proceedToSend = false) => {
+    const existingBank = m.bankDetails?.bankName || '';
+    const isListed = !existingBank || NIGERIAN_BANKS.includes(existingBank);
+    setBankTarget(m);
+    setBankProceedSend(proceedToSend);
+    setBankSelect(isListed ? existingBank : 'Other Nigerian Bank');
+    setCustomBankName(isListed ? '' : existingBank);
+    setBankAccountName(m.bankDetails?.accountName || m.fullName);
+    setBankAccountNumber('');
+    setBankConsent(Boolean(m.bankDetails?.payoutConsent));
+    setBankModalError('');
+  };
+
+  const handleSaveMemberBank = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!bankTarget || !onUpdateBankDetails) return;
+    setBankModalError('');
+    const finalBankName =
+      bankSelect === 'Other Nigerian Bank' ? customBankName.trim() : bankSelect.trim();
+    if (!finalBankName) {
+      setBankModalError('Please select a Nigerian bank.');
+      return;
+    }
+    if (!bankAccountName.trim()) {
+      setBankModalError('Please enter the account holder name.');
+      return;
+    }
+    const digits = bankAccountNumber.replace(/\D/g, '');
+    if (digits && digits.length !== 10) {
+      setBankModalError('Nigerian bank account numbers (NUBAN) must be exactly 10 digits.');
+      return;
+    }
+    const masked = digits
+      ? maskAccountNumber(digits)
+      : bankTarget.bankDetails?.accountNumberMasked || '';
+    if (!masked || masked === 'Not provided') {
+      setBankModalError('Please enter the 10-digit account number.');
+      return;
+    }
+    if (!bankConsent) {
+      setBankModalError('Member consent confirmation is required before saving bank details.');
+      return;
+    }
+
+    const updatedDetails: MemberBankDetails = {
+      bankName: finalBankName,
+      accountName: bankAccountName.trim(),
+      accountNumberMasked: masked,
+      payoutConsent: true,
+      updatedAt: new Date().toISOString().slice(0, 10),
+    };
+    const updatedMember: MemberRecord = { ...bankTarget, bankDetails: updatedDetails };
+    onUpdateBankDetails(bankTarget.id, updatedDetails);
+    const shouldSend = bankProceedSend && Boolean(onSendMoney) && canRecordFinance;
+    setBankTarget(null);
+    setBankProceedSend(false);
+    if (shouldSend && onSendMoney) {
+      onSendMoney(updatedMember);
+    }
+  };
 
   const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -247,17 +337,17 @@ export function MembersView({
       </div>
 
       {/* Sub-navigation */}
-      <div className="no-print flex items-center gap-1 p-1 bg-[#E6ECE9] rounded-lg overflow-x-auto w-fit">
+      <div className="no-print flex items-center gap-1 p-1 bg-[#E6ECE9] rounded-lg overflow-x-auto w-fit max-w-full">
         {[
           { id: 'directory', label: `Directory (${members.length})` },
+          { id: 'bank_details', label: `Bank Details (${linkedBankCount}/${members.length})` },
           { id: 'applications', label: `Pending (${pendingCount})` },
           { id: 'hierarchy', label: '12-LGA Hierarchy' },
-          { id: 'portal', label: 'My Member Portal' },
         ].map((tab) => (
           <button
             key={tab.id}
             onClick={() => setSubTab(tab.id as typeof subTab)}
-            className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+            className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               subTab === tab.id
                 ? 'bg-[#0B5345] text-white shadow-sm'
                 : 'text-[#0F1E1A]/75 hover:text-[#0F1E1A]'
@@ -268,7 +358,120 @@ export function MembersView({
         ))}
       </div>
 
-      {subTab === 'hierarchy' ? (
+      {subTab === 'bank_details' ? (
+        <div className="bg-white border border-[#DCE3E0] rounded-xl overflow-hidden">
+          <div className="p-4 border-b border-[#DCE3E0] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-bold text-[#0F1E1A] flex items-center gap-2">
+                <Landmark className="w-4 h-4 text-[#0B5345]" />
+                Submitted Members — Bank Details &amp; Send Money
+              </h3>
+              <p className="text-xs text-[#52635D] mt-0.5">
+                Link each member&apos;s consented Nigerian bank account (masked NUBAN only — never PIN, CVV, BVN, or OTP) so authorized finance officers can send payouts directly.
+              </p>
+            </div>
+            <div className="relative min-w-[210px]">
+              <Search className="w-4 h-4 text-[#52635D] absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search member name or ID..."
+                className="w-full pl-9 pr-3 py-1.5 text-xs border border-[#DCE3E0] rounded-lg bg-[#F9FBFA] focus:bg-white"
+              />
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm text-left">
+              <thead className="bg-[#F4F6F5] text-xs text-[#52635D] border-b border-[#DCE3E0]">
+                <tr>
+                  <th className="py-3 px-4 font-semibold">Member ID</th>
+                  <th className="py-3 px-4 font-semibold">Member &amp; Rank</th>
+                  <th className="py-3 px-4 font-semibold">LGA / Ward</th>
+                  <th className="py-3 px-4 font-semibold">Receiving Bank Details</th>
+                  <th className="py-3 px-4 font-semibold text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#DCE3E0]">
+                {filtered.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="py-8 text-center text-sm text-[#52635D]">
+                      No members match your current filter.
+                    </td>
+                  </tr>
+                ) : (
+                  filtered.map((m) => {
+                    const isLinked = Boolean(
+                      m.bankDetails?.payoutConsent && m.bankDetails?.accountNumberMasked
+                    );
+                    return (
+                      <tr key={m.id} className="hover:bg-[#F9FBFA]">
+                        <td className="py-3 px-4 font-mono text-xs font-medium text-[#0B5345] whitespace-nowrap">
+                          {m.memberId}
+                        </td>
+                        <td className="py-3 px-4">
+                          <div className="font-semibold text-[#0F1E1A]">{m.fullName}</div>
+                          <div className="text-xs text-[#52635D]">
+                            {m.roleTitle || <span className="italic text-[#7A8C86]">Member</span>}
+                          </div>
+                        </td>
+                        <td className="py-3 px-4 text-xs text-[#52635D]">
+                          <div className="text-[#0F1E1A] font-medium">{m.lga}</div>
+                          <div>{m.ward}</div>
+                        </td>
+                        <td className="py-3 px-4 text-xs">
+                          {isLinked ? (
+                            <div className="space-y-0.5">
+                              <div className="font-semibold text-[#0B5345]">
+                                {m.bankDetails?.bankName} ·{' '}
+                                <span className="font-mono">{m.bankDetails?.accountNumberMasked}</span>
+                              </div>
+                              <div className="text-[#52635D]">{m.bankDetails?.accountName}</div>
+                            </div>
+                          ) : (
+                            <span className="text-[#7A8C86] italic">Not linked yet</span>
+                          )}
+                        </td>
+                        <td className="py-3 px-4 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1.5">
+                            {canEditBank && (
+                              <button
+                                type="button"
+                                onClick={() => openBankModal(m, false)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#0B5345] bg-[#EAF2EF] rounded-md hover:bg-[#d7e8e1] cursor-pointer"
+                              >
+                                <Landmark className="w-3.5 h-3.5" />
+                                {isLinked ? 'Edit Bank' : 'Link Bank'}
+                              </button>
+                            )}
+                            {onSendMoney && canRecordFinance && m.status === 'Active' && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (isLinked) {
+                                    onSendMoney(m);
+                                  } else if (canEditBank) {
+                                    openBankModal(m, true);
+                                  }
+                                }}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#07382F] bg-[#FCF6DE] border border-[#D4AC0D]/70 rounded-md hover:bg-[#f7ecc0] cursor-pointer"
+                              >
+                                <Send className="w-3 h-3 text-[#0B5345]" />
+                                {isLinked ? 'Send Money' : 'Link & Send'}
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : subTab === 'hierarchy' ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {DAURA_LGAS.map((lga) => {
             const count = members.filter((m) => m.lga === lga.name).length;
@@ -280,7 +483,7 @@ export function MembersView({
                     <h3 className="font-bold text-[#0F1E1A]">{lga.name} LGA</h3>
                   </div>
                   <span className="font-mono text-xs text-[#52635D]">
-                    {lga.code} · {count} sample rows
+                    {lga.code} · {count} registered
                   </span>
                 </div>
                 <div className="text-xs text-[#52635D]">
@@ -609,20 +812,29 @@ export function MembersView({
                             <CreditCard className="w-3.5 h-3.5" />
                             ID Card
                           </button>
-                          {onSendMoney &&
-                            canPerformAction(session, 'record_finance') &&
-                            m.status === 'Active' &&
-                            m.bankDetails?.payoutConsent &&
-                            m.bankDetails?.accountNumberMasked && (
-                              <button
-                                onClick={() => onSendMoney(m)}
-                                title={`Send money to ${m.bankDetails.bankName} ${m.bankDetails.accountNumberMasked}`}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#0F1E1A] bg-[#FCF6DE] border border-[#D4AC0D]/60 rounded-md hover:bg-[#f7ecc0] transition-colors cursor-pointer"
-                              >
-                                <Send className="w-3 h-3 text-[#0B5345]" />
-                                Send Money
-                              </button>
-                            )}
+                          {onSendMoney && canPerformAction(session, 'record_finance') && m.status === 'Active' && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (m.bankDetails?.payoutConsent && m.bankDetails?.accountNumberMasked) {
+                                  onSendMoney(m);
+                                } else if (canEditBank) {
+                                  openBankModal(m, true);
+                                }
+                              }}
+                              title={
+                                m.bankDetails?.payoutConsent && m.bankDetails?.accountNumberMasked
+                                  ? `Send money to ${m.bankDetails.bankName} ${m.bankDetails.accountNumberMasked}`
+                                  : 'Link Nigerian bank details to send money'
+                              }
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#0F1E1A] bg-[#FCF6DE] border border-[#D4AC0D]/60 rounded-md hover:bg-[#f7ecc0] transition-colors cursor-pointer"
+                            >
+                              <Send className="w-3 h-3 text-[#0B5345]" />
+                              {m.bankDetails?.payoutConsent && m.bankDetails?.accountNumberMasked
+                                ? 'Send Money'
+                                : 'Bank / Send'}
+                            </button>
+                          )}
                           <button
                             onClick={() => setHistoryMember(m)}
                             title="View change history"
@@ -795,7 +1007,7 @@ export function MembersView({
                 <input
                   value={form.ninRaw}
                   onChange={(e) => setForm({ ...form, ninRaw: e.target.value })}
-                  placeholder="Sample digits only"
+                  placeholder="Last 4 digits only"
                   className="w-full px-3 py-2 border border-[#DCE3E0] rounded-lg"
                 />
               </div>
@@ -926,14 +1138,18 @@ export function MembersView({
               </p>
             </div>
             <div className="space-y-2.5 max-h-60 overflow-y-auto">
-              {historyMember.history.map((h, i) => (
-                <div key={i} className="border border-[#DCE3E0] rounded-lg p-3 text-xs">
-                  <div className="font-medium text-[#0F1E1A]">{h.note}</div>
-                  <div className="text-[#52635D] mt-0.5">
-                    {h.date} · {h.actor}
+              {historyMember.history.length === 0 ? (
+                <p className="text-xs text-[#52635D]">No change history recorded yet.</p>
+              ) : (
+                historyMember.history.map((h, i) => (
+                  <div key={i} className="border border-[#DCE3E0] rounded-lg p-3 text-xs">
+                    <div className="font-medium text-[#0F1E1A]">{h.note}</div>
+                    <div className="text-[#52635D] mt-0.5">
+                      {h.date} · {h.actor}
+                    </div>
                   </div>
-                </div>
-              ))}
+                ))
+              )}
             </div>
             <div className="flex justify-end">
               <button
@@ -944,6 +1160,121 @@ export function MembersView({
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Member Bank Details Linking Modal */}
+      {bankTarget && (
+        <div className="no-print fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 overflow-y-auto">
+          <form
+            onSubmit={handleSaveMemberBank}
+            className="bg-white border border-[#DCE3E0] rounded-xl max-w-md w-full p-6 space-y-4 shadow-xl"
+          >
+            <div>
+              <h3 className="text-lg font-bold text-[#0F1E1A] flex items-center gap-2">
+                <Landmark className="w-5 h-5 text-[#0B5345]" />
+                Link Member Bank Details
+              </h3>
+              <p className="text-xs text-[#52635D] mt-0.5">
+                {bankTarget.fullName} ({bankTarget.memberId}) · Masked NUBAN only
+              </p>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="block font-medium text-[#52635D] mb-1">Nigerian Bank *</label>
+                <select
+                  required
+                  value={bankSelect}
+                  onChange={(e) => setBankSelect(e.target.value)}
+                  className="w-full px-3 py-2 text-sm border border-[#DCE3E0] rounded-lg bg-white"
+                >
+                  <option value="">— Select Nigerian bank —</option>
+                  {NIGERIAN_BANKS.map((bank) => (
+                    <option key={bank} value={bank}>
+                      {bank}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {bankSelect === 'Other Nigerian Bank' && (
+                <div>
+                  <label className="block font-medium text-[#52635D] mb-1">Custom Bank Name *</label>
+                  <input
+                    required
+                    value={customBankName}
+                    onChange={(e) => setCustomBankName(e.target.value)}
+                    placeholder="Enter bank name"
+                    className="w-full px-3 py-2 text-sm border border-[#DCE3E0] rounded-lg"
+                  />
+                </div>
+              )}
+              <div>
+                <label className="block font-medium text-[#52635D] mb-1">Account Name *</label>
+                <input
+                  required
+                  value={bankAccountName}
+                  onChange={(e) => setBankAccountName(e.target.value)}
+                  className="w-full px-3 py-2 text-sm border border-[#DCE3E0] rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block font-medium text-[#52635D] mb-1">
+                  Account Number (10-digit NUBAN — stored masked) *
+                </label>
+                <input
+                  required={!bankTarget.bankDetails?.accountNumberMasked}
+                  inputMode="numeric"
+                  maxLength={10}
+                  value={bankAccountNumber}
+                  onChange={(e) => setBankAccountNumber(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                  placeholder={
+                    bankTarget.bankDetails?.accountNumberMasked
+                      ? `Leave blank to keep ${bankTarget.bankDetails.accountNumberMasked}`
+                      : 'Enter 10 digits'
+                  }
+                  className="w-full px-3 py-2 text-sm border border-[#DCE3E0] rounded-lg font-mono"
+                />
+              </div>
+              <label className="flex items-start gap-2 text-[#0F1E1A] cursor-pointer pt-1">
+                <input
+                  required
+                  type="checkbox"
+                  checked={bankConsent}
+                  onChange={(e) => setBankConsent(e.target.checked)}
+                  className="mt-0.5 accent-[#0B5345]"
+                />
+                <span>
+                  Member consented to saving this masked receiving bank account for DZPF payouts (no PIN, CVV, OTP, BVN, or password recorded).
+                </span>
+              </label>
+            </div>
+
+            {bankModalError && (
+              <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+                {bankModalError}
+              </p>
+            )}
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setBankTarget(null);
+                  setBankProceedSend(false);
+                }}
+                className="px-4 py-2 text-xs text-[#52635D] cursor-pointer"
+              >
+                {copy.actions.cancel}
+              </button>
+              <button
+                type="submit"
+                className="px-4 py-2 text-xs font-semibold bg-[#0B5345] text-white rounded-lg hover:bg-[#07382F] cursor-pointer"
+              >
+                {bankProceedSend ? 'Save Bank & Send Money →' : 'Save Bank Details'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>

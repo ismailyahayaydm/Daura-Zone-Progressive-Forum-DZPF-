@@ -165,8 +165,8 @@ export function DocumentsView({
   const [meetingDate, setMeetingDate] = useState('');
   const [venue, setVenue] = useState('');
   const [keyPoints, setKeyPoints] = useState('');
-  const [signatoryName, setSignatoryName] = useState('Dr. Musa Garba Kongolam');
-  const [signatoryRole, setSignatoryRole] = useState('Zonal Secretary');
+  const [signatoryName, setSignatoryName] = useState('Babangida Aliyu');
+  const [signatoryRole, setSignatoryRole] = useState('Secretary General');
   const [letterBody, setLetterBody] = useState('');
   const [draftNotice, setDraftNotice] = useState('');
   const [draftNoticeTone, setDraftNoticeTone] = useState<'success' | 'info'>('success');
@@ -179,7 +179,7 @@ export function DocumentsView({
   const [letterActionStatus, setLetterActionStatus] = useState('');
   const [isExportingLetter, setIsExportingLetter] = useState(false);
   const [batchMemberIds, setBatchMemberIds] = useState<string[]>([]);
-  const [savedRef, setSavedRef] = useState(generateDocRef('SEC', documents.length + 42));
+  const [savedRef, setSavedRef] = useState(generateDocRef('SEC', documents.length + 1));
 
   const constitutionDocs = documents.filter((d) => d.docType === 'Constitution');
   const minutesDocs = documents.filter((d) => d.docType === 'Minutes');

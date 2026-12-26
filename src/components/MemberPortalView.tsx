@@ -201,6 +201,40 @@ export function MemberPortalView({
     setTimeout(() => setProfileSaved(false), 3500);
   };
 
+  /* ─── Auth Gate for Personal Profile / Bank / Dues / Reports when Signed Out ───── */
+  if (
+    !session.isLiveAuth &&
+    (section === 'member_profile' ||
+      section === 'member_bank' ||
+      section === 'member_contributions' ||
+      section === 'member_complaints' ||
+      section === 'member_privacy')
+  ) {
+    return (
+      <div className="max-w-lg bg-white border border-[#DCE3E0] rounded-xl p-6 space-y-4">
+        <div className="flex items-center gap-2.5 text-[#0B5345]">
+          <Lock className="w-5 h-5" />
+          <h2 className="text-lg font-bold text-[#0F1E1A]">
+            {language === 'ha' ? 'Shiga da Google Domin Ci Gaba' : 'Sign In Required'}
+          </h2>
+        </div>
+        <p className="text-sm text-[#52635D] leading-relaxed">
+          {language === 'ha'
+            ? 'Da fatan za ka shiga da asusun Google dinka domin duba bayananka, sabunta asusun banki, duba tarihin biya, ko aiko da saƙon sirri.'
+            : 'Please sign in with your Google account to view your personal profile, link your Nigerian bank account, check your dues, or submit a private request.'}
+        </p>
+        <button
+          type="button"
+          onClick={onSignIn}
+          className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#0B5345] text-white text-sm font-semibold rounded-lg hover:bg-[#07382F] cursor-pointer"
+        >
+          <LogIn className="w-4 h-4" />
+          {language === 'ha' ? 'Shiga da Google' : 'Sign In with Google'}
+        </button>
+      </div>
+    );
+  }
+
   /* ─── Update My Profile ────────────────────────────────────────────── */
   if (section === 'member_profile') {
     return (
@@ -212,7 +246,7 @@ export function MemberPortalView({
           <p className="text-sm text-[#52635D] mt-0.5">
             {language === 'ha'
               ? 'Za ka iya sabunta lambar waya, sana’a, al’umma, da amincewar hoto.'
-              : 'Update your own contact details, occupation, community, and photo consent. Official Member ID, LGA/Ward hierarchy, and status are managed by administrators.'}
+              : 'Update your own contact details, occupation, community, and photo consent. Official Member ID and LGA/Ward records are maintained by DZPF Secretariat.'}
           </p>
         </div>
 
@@ -310,8 +344,8 @@ export function MemberPortalView({
           </h2>
           <p className="text-sm text-[#52635D] mt-0.5">
             {language === 'ha'
-              ? 'Saka bayanan asusun bankin Najeriya domin Admin ya iya tura maka tallafi ko biyan haƙƙi.'
-              : 'Select any Nigerian bank and save your receiving account. Once saved with consent, your masked account is automatically linked to the Admin payout desk so authorized officers can send approved welfare or project funds.'}
+              ? 'Saka bayanan asusun bankin Najeriya domin ma’ajin kungiya ya iya tura maka tallafi ko biyan haƙƙi.'
+              : 'Select any Nigerian bank and save your receiving account. Once saved with consent, your masked account is securely linked to the DZPF payout desk for approved welfare or project disbursements.'}
           </p>
         </div>
 
@@ -319,7 +353,7 @@ export function MemberPortalView({
           <div className="flex items-start gap-2.5 bg-[#EAF2EF] border border-[#0B5345]/20 rounded-lg p-3.5 text-xs text-[#0F1E1A]">
             <Shield className="w-4 h-4 text-[#0B5345] shrink-0 mt-0.5" />
             <div>
-              <strong>Strict Privacy Notice:</strong> Never enter your ATM PIN, card number, CVV, OTP, BVN, or banking password. Account numbers are stored masked (<span className="font-mono">••••••1234</span>) and require your consent plus dual admin approval before any money is sent.
+              <strong>Strict Privacy Notice:</strong> Never enter your ATM PIN, card number, CVV, OTP, BVN, or banking password. Account numbers are stored masked (<span className="font-mono">••••••1234</span>) and require your consent plus dual signatory approval before any disbursement.
             </div>
           </div>
 
@@ -327,7 +361,7 @@ export function MemberPortalView({
             <div className="border border-[#0B5345]/25 rounded-lg p-3.5 bg-[#F6FAF8] text-xs space-y-1">
               <div className="font-semibold text-[#0B5345] flex items-center gap-1.5">
                 <CheckCircle2 className="w-3.5 h-3.5" />
-                Linked To Admin Payout Desk
+                Linked To DZPF Payout Desk
               </div>
               <div className="text-[#0F1E1A]">
                 <strong>{member.bankDetails.bankName}</strong> — {member.bankDetails.accountName} (
@@ -414,7 +448,7 @@ export function MemberPortalView({
                 className="mt-0.5 accent-[#0B5345]"
               />
               <span>
-                I consent to DZPF securely keeping this masked Nigerian bank account solely so authorized admins can send approved welfare/project funds to me. I have not provided any PIN, CVV, OTP, BVN, or password.
+                I consent to DZPF securely keeping this masked Nigerian bank account solely so authorized forum officers can send approved welfare/project funds to me. I have not provided any PIN, CVV, OTP, BVN, or password.
               </span>
             </label>
           </div>
@@ -434,7 +468,7 @@ export function MemberPortalView({
             </button>
             {bankSaved && (
               <span className="text-xs font-medium text-[#0B5345]">
-                Bank details saved securely and linked to Admin payouts.
+                Bank details saved securely and linked to DZPF payouts.
               </span>
             )}
           </div>
@@ -638,7 +672,7 @@ export function MemberPortalView({
             {language === 'ha' ? 'Ƙorafi na Sirri' : 'Confidential Complaint'}
           </h2>
           <p className="text-sm text-[#52635D] mt-0.5">
-            Only you and the Super Admin / Chairman can view reports you submit.
+            Only you and authorized forum leadership can view reports you submit.
           </p>
         </div>
 
@@ -784,11 +818,11 @@ export function MemberPortalView({
           <button
             type="button"
             onClick={() => {
-              if (!privacyDetails.trim() || !member) return;
+              if (!privacyDetails.trim()) return;
               onSubmitPrivacyRequest({
                 requesterUid: session.uid,
-                memberId: member.memberId,
-                memberName: member.fullName,
+                memberId: member?.memberId || 'UNLINKED',
+                memberName: member?.fullName || session.displayName,
                 requestType: privacyType,
                 details: privacyDetails.trim(),
               });
@@ -864,7 +898,8 @@ export function MemberPortalView({
                 </h1>
                 <div className="text-xs text-[#52635D] flex flex-wrap items-center gap-2 mt-0.5">
                   <span className="font-mono font-semibold text-[#0B5345]">
-                    {member?.memberId || 'Pending ID'}
+                    {member?.memberId ||
+                      (session.isLiveAuth ? 'Pending Member ID' : 'Daura Zone Portal')}
                   </span>
                   {member?.roleTitle ? (
                     <>
@@ -873,7 +908,10 @@ export function MemberPortalView({
                     </>
                   ) : null}
                   <span>·</span>
-                  <span className="font-medium text-[#0B5345]">{member?.status || 'Active'}</span>
+                  <span className="font-medium text-[#0B5345]">
+                    {member?.status ||
+                      (session.isLiveAuth ? 'Signed In' : 'Sign in to access your records')}
+                  </span>
                 </div>
               </div>
             </div>
@@ -1016,13 +1054,19 @@ export function MemberPortalView({
               View all
             </button>
           </div>
-          {myNotices.slice(0, 3).map((n) => (
-            <div key={n.id} className="border-t border-[#DCE3E0] pt-3 first:border-0 first:pt-0">
-              <div className="text-sm font-semibold text-[#0F1E1A]">{n.title}</div>
-              <div className="text-xs text-[#52635D] mt-0.5">{n.body}</div>
-              <div className="text-[11px] text-[#52635D] mt-1">{n.createdAt}</div>
-            </div>
-          ))}
+          {myNotices.length === 0 ? (
+            <p className="text-xs text-[#52635D] border-t border-[#DCE3E0] pt-3">
+              No announcements posted yet.
+            </p>
+          ) : (
+            myNotices.slice(0, 3).map((n) => (
+              <div key={n.id} className="border-t border-[#DCE3E0] pt-3 first:border-0 first:pt-0">
+                <div className="text-sm font-semibold text-[#0F1E1A]">{n.title}</div>
+                <div className="text-xs text-[#52635D] mt-0.5">{n.body}</div>
+                <div className="text-[11px] text-[#52635D] mt-1">{n.createdAt}</div>
+              </div>
+            ))
+          )}
         </div>
 
         <div className="bg-white border border-[#DCE3E0] rounded-xl p-5 space-y-3">
@@ -1039,14 +1083,20 @@ export function MemberPortalView({
               View all
             </button>
           </div>
-          {myEvents.slice(0, 3).map((ev) => (
-            <div key={ev.id} className="border-t border-[#DCE3E0] pt-3 first:border-0 first:pt-0">
-              <div className="text-sm font-semibold text-[#0F1E1A]">{ev.title}</div>
-              <div className="text-xs text-[#52635D] mt-0.5">
-                {ev.date} · {ev.time} · {ev.venue}
+          {myEvents.length === 0 ? (
+            <p className="text-xs text-[#52635D] border-t border-[#DCE3E0] pt-3">
+              No upcoming meetings scheduled yet.
+            </p>
+          ) : (
+            myEvents.slice(0, 3).map((ev) => (
+              <div key={ev.id} className="border-t border-[#DCE3E0] pt-3 first:border-0 first:pt-0">
+                <div className="text-sm font-semibold text-[#0F1E1A]">{ev.title}</div>
+                <div className="text-xs text-[#52635D] mt-0.5">
+                  {ev.date} · {ev.time} · {ev.venue}
+                </div>
               </div>
-            </div>
-          ))}
+            ))
+          )}
         </div>
       </div>
 

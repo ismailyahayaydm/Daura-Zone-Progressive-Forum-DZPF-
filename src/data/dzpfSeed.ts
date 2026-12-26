@@ -81,65 +81,31 @@ export const INITIAL_ADMIN_ACCOUNTS: AdminAccount[] = [
     active: true,
     addedAt: '2024-02-14',
   },
-  {
-    id: 'adm-002',
-    fullName: 'Babangida Aliyu',
-    email: 'secretary.sample@dzpf.example.ng',
-    role: 'secretary',
-    assignedLga: 'Ingawa',
-    assignedWard: 'Yandoma',
-    twoFactorEnabled: true,
-    active: true,
-    addedAt: '2024-02-20',
-  },
-  {
-    id: 'adm-003',
-    fullName: 'Alhaji Shehu Mamman',
-    email: 'treasurer.sample@dzpf.example.ng',
-    role: 'treasurer',
-    assignedLga: 'Ingawa',
-    assignedWard: 'Yandoma',
-    twoFactorEnabled: true,
-    active: true,
-    addedAt: '2024-02-22',
-  },
-  {
-    id: 'adm-004',
-    fullName: 'Sale Halliru',
-    email: 'auditor.sample@dzpf.example.ng',
-    role: 'auditor',
-    assignedLga: 'Ingawa',
-    assignedWard: 'Yandoma',
-    twoFactorEnabled: true,
-    active: true,
-    addedAt: '2024-03-01',
-  },
 ];
 
 /**
- * Baseline regional enrollment counts across all 12 Katsina North Senatorial District LGAs
- * (combined with live member roster records to power realistic overview charts).
+ * Baseline regional counts across all 12 Katsina North Senatorial District LGAs
+ * (zeroed out so totals reflect only real submitted/registered members).
  */
 export const LGA_BASELINE_COUNTS: Record<LgaName, number> = {
-  Daura: 482,
-  Baure: 318,
-  Zango: 294,
-  "Mai'adua": 362,
-  Sandamu: 245,
-  Mashi: 310,
-  Mani: 348,
-  Dutsi: 224,
-  Ingawa: 266,
-  Kusada: 215,
-  Kankia: 389,
-  Bindawa: 271,
+  Daura: 0,
+  Baure: 0,
+  Zango: 0,
+  "Mai'adua": 0,
+  Sandamu: 0,
+  Mashi: 0,
+  Mani: 0,
+  Dutsi: 0,
+  Ingawa: 0,
+  Kusada: 0,
+  Kankia: 0,
+  Bindawa: 0,
 };
 
 export const INITIAL_MEMBERS: MemberRecord[] = [
   {
     id: 'mem-001',
     memberId: 'DZPF/IG/0001',
-    ownerUid: 'sample-chairman-uid',
     fullName: 'Ismail Yahaya',
     gender: 'Male',
     ageGroup: 'Adult',
@@ -155,7 +121,7 @@ export const INITIAL_MEMBERS: MemberRecord[] = [
     ninLast4: 'Not provided',
     photoConsent: false,
     dataConsent: true,
-    history: [{ date: '2024-02-14', note: 'Coordinator registered', actor: 'DZPF Registry' }],
+    history: [],
   },
   {
     id: 'mem-002',
@@ -174,7 +140,7 @@ export const INITIAL_MEMBERS: MemberRecord[] = [
     ninLast4: 'Not provided',
     photoConsent: false,
     dataConsent: true,
-    history: [{ date: '2024-02-14', note: 'Registered with rank: Deputy Coordinator', actor: 'DZPF Registry' }],
+    history: [],
   },
   {
     id: 'mem-003',
@@ -193,7 +159,7 @@ export const INITIAL_MEMBERS: MemberRecord[] = [
     ninLast4: 'Not provided',
     photoConsent: false,
     dataConsent: true,
-    history: [{ date: '2024-02-14', note: 'Registered with rank: Organizing Sec. / Ward Organizer', actor: 'DZPF Registry' }],
+    history: [],
   },
   {
     id: 'mem-004',
@@ -212,7 +178,7 @@ export const INITIAL_MEMBERS: MemberRecord[] = [
     ninLast4: 'Not provided',
     photoConsent: false,
     dataConsent: true,
-    history: [{ date: '2024-02-14', note: 'Registered with rank: Auditor', actor: 'DZPF Registry' }],
+    history: [],
   },
   {
     id: 'mem-005',
@@ -231,7 +197,7 @@ export const INITIAL_MEMBERS: MemberRecord[] = [
     ninLast4: 'Not provided',
     photoConsent: false,
     dataConsent: true,
-    history: [{ date: '2024-02-14', note: 'Registered with rank: Youth Leader / Ward Youth/Women', actor: 'DZPF Registry' }],
+    history: [],
   },
   {
     id: 'mem-006',
@@ -250,7 +216,7 @@ export const INITIAL_MEMBERS: MemberRecord[] = [
     ninLast4: 'Not provided',
     photoConsent: false,
     dataConsent: true,
-    history: [{ date: '2024-02-14', note: 'Registered with rank: Executive Member', actor: 'DZPF Registry' }],
+    history: [],
   },
   {
     id: 'mem-007',
@@ -269,7 +235,7 @@ export const INITIAL_MEMBERS: MemberRecord[] = [
     ninLast4: 'Not provided',
     photoConsent: false,
     dataConsent: true,
-    history: [{ date: '2024-02-14', note: 'Registered with rank: P.R.O / Media', actor: 'DZPF Registry' }],
+    history: [],
   },
   {
     id: 'mem-008',
@@ -288,12 +254,11 @@ export const INITIAL_MEMBERS: MemberRecord[] = [
     ninLast4: 'Not provided',
     photoConsent: false,
     dataConsent: true,
-    history: [{ date: '2024-02-14', note: 'Registered with rank: Treasurer', actor: 'DZPF Registry' }],
+    history: [],
   },
   {
     id: 'mem-009',
     memberId: 'DZPF/IG/0009',
-    ownerUid: 'sample-member-uid',
     fullName: 'Abbubakar 2go',
     gender: 'Male',
     ageGroup: 'Youth',
@@ -308,7 +273,7 @@ export const INITIAL_MEMBERS: MemberRecord[] = [
     ninLast4: 'Not provided',
     photoConsent: false,
     dataConsent: true,
-    history: [{ date: '2026-12-26', note: 'Added to member list', actor: 'DZPF Registry' }],
+    history: [],
   },
   {
     id: 'mem-010',
@@ -327,7 +292,7 @@ export const INITIAL_MEMBERS: MemberRecord[] = [
     ninLast4: 'Not provided',
     photoConsent: false,
     dataConsent: true,
-    history: [{ date: '2024-02-14', note: 'Registered with rank: Welfare Officer', actor: 'DZPF Registry' }],
+    history: [],
   },
   {
     id: 'mem-011',
@@ -346,7 +311,7 @@ export const INITIAL_MEMBERS: MemberRecord[] = [
     ninLast4: 'Not provided',
     photoConsent: false,
     dataConsent: true,
-    history: [{ date: '2024-02-14', note: 'Registered with rank: Legal Adviser', actor: 'DZPF Registry' }],
+    history: [],
   },
   {
     id: 'mem-012',
@@ -365,7 +330,7 @@ export const INITIAL_MEMBERS: MemberRecord[] = [
     ninLast4: 'Not provided',
     photoConsent: false,
     dataConsent: true,
-    history: [{ date: '2026-12-26', note: 'Added to member list', actor: 'DZPF Registry' }],
+    history: [],
   },
   {
     id: 'mem-013',
@@ -384,7 +349,7 @@ export const INITIAL_MEMBERS: MemberRecord[] = [
     ninLast4: 'Not provided',
     photoConsent: false,
     dataConsent: true,
-    history: [{ date: '2026-12-26', note: 'Added to member list', actor: 'DZPF Registry' }],
+    history: [],
   },
   {
     id: 'mem-014',
@@ -403,7 +368,7 @@ export const INITIAL_MEMBERS: MemberRecord[] = [
     ninLast4: 'Not provided',
     photoConsent: false,
     dataConsent: true,
-    history: [{ date: '2026-12-26', note: 'Added to member list', actor: 'DZPF Registry' }],
+    history: [],
   },
   {
     id: 'mem-015',
@@ -422,7 +387,7 @@ export const INITIAL_MEMBERS: MemberRecord[] = [
     ninLast4: 'Not provided',
     photoConsent: false,
     dataConsent: true,
-    history: [{ date: '2026-12-26', note: 'Added to member list', actor: 'DZPF Registry' }],
+    history: [],
   },
   {
     id: 'mem-016',
@@ -441,7 +406,7 @@ export const INITIAL_MEMBERS: MemberRecord[] = [
     ninLast4: 'Not provided',
     photoConsent: false,
     dataConsent: true,
-    history: [{ date: '2026-12-26', note: 'Added to member list', actor: 'DZPF Registry' }],
+    history: [],
   },
   {
     id: 'mem-017',
@@ -460,7 +425,7 @@ export const INITIAL_MEMBERS: MemberRecord[] = [
     ninLast4: 'Not provided',
     photoConsent: false,
     dataConsent: true,
-    history: [{ date: '2024-02-14', note: 'Registered with rank: Ward Coordinator', actor: 'DZPF Registry' }],
+    history: [],
   },
   {
     id: 'mem-018',
@@ -479,7 +444,7 @@ export const INITIAL_MEMBERS: MemberRecord[] = [
     ninLast4: 'Not provided',
     photoConsent: false,
     dataConsent: true,
-    history: [{ date: '2026-12-26', note: 'Added to member list', actor: 'DZPF Registry' }],
+    history: [],
   },
   {
     id: 'mem-019',
@@ -498,7 +463,7 @@ export const INITIAL_MEMBERS: MemberRecord[] = [
     ninLast4: 'Not provided',
     photoConsent: false,
     dataConsent: true,
-    history: [{ date: '2026-12-26', note: 'Added to member list', actor: 'DZPF Registry' }],
+    history: [],
   },
   {
     id: 'mem-020',
@@ -517,7 +482,7 @@ export const INITIAL_MEMBERS: MemberRecord[] = [
     ninLast4: 'Not provided',
     photoConsent: false,
     dataConsent: true,
-    history: [{ date: '2024-02-14', note: 'Registered with rank: Secretary General', actor: 'DZPF Registry' }],
+    history: [],
   },
   {
     id: 'mem-021',
@@ -536,7 +501,7 @@ export const INITIAL_MEMBERS: MemberRecord[] = [
     ninLast4: 'Not provided',
     photoConsent: false,
     dataConsent: true,
-    history: [{ date: '2026-12-26', note: 'Updated Ward Secretary record to Mustafa Sulaiman', actor: 'DZPF Registry' }],
+    history: [],
   },
   {
     id: 'mem-022',
@@ -555,7 +520,7 @@ export const INITIAL_MEMBERS: MemberRecord[] = [
     ninLast4: 'Not provided',
     photoConsent: false,
     dataConsent: true,
-    history: [{ date: '2026-12-26', note: 'Added to member list', actor: 'DZPF Registry' }],
+    history: [],
   },
   {
     id: 'mem-023',
@@ -574,7 +539,7 @@ export const INITIAL_MEMBERS: MemberRecord[] = [
     ninLast4: 'Not provided',
     photoConsent: false,
     dataConsent: true,
-    history: [{ date: '2026-12-26', note: 'Added to member list', actor: 'DZPF Registry' }],
+    history: [],
   },
   {
     id: 'mem-024',
@@ -593,7 +558,7 @@ export const INITIAL_MEMBERS: MemberRecord[] = [
     ninLast4: 'Not provided',
     photoConsent: false,
     dataConsent: true,
-    history: [{ date: '2026-12-26', note: 'Added to member list', actor: 'DZPF Registry' }],
+    history: [],
   },
   {
     id: 'mem-025',
@@ -612,7 +577,7 @@ export const INITIAL_MEMBERS: MemberRecord[] = [
     ninLast4: 'Not provided',
     photoConsent: false,
     dataConsent: true,
-    history: [{ date: '2026-12-26', note: 'Added to member list', actor: 'DZPF Registry' }],
+    history: [],
   },
   {
     id: 'mem-026',
@@ -631,7 +596,7 @@ export const INITIAL_MEMBERS: MemberRecord[] = [
     ninLast4: 'Not provided',
     photoConsent: false,
     dataConsent: true,
-    history: [{ date: '2026-12-26', note: 'Added to member list', actor: 'DZPF Registry' }],
+    history: [],
   },
   {
     id: 'mem-027',
@@ -650,7 +615,7 @@ export const INITIAL_MEMBERS: MemberRecord[] = [
     ninLast4: 'Not provided',
     photoConsent: false,
     dataConsent: true,
-    history: [{ date: '2026-12-26', note: 'Added to member list', actor: 'DZPF Registry' }],
+    history: [],
   },
   {
     id: 'mem-028',
@@ -669,26 +634,12 @@ export const INITIAL_MEMBERS: MemberRecord[] = [
     ninLast4: 'Not provided',
     photoConsent: false,
     dataConsent: true,
-    history: [{ date: '2026-12-26', note: 'Added to member list', actor: 'DZPF Registry' }],
+    history: [],
   },
 ];
 
 export const INITIAL_LEADERS: LeaderRecord[] = [
-  // Board of Trustees (5)
-  { id: 'ld-bot-1', tier: 'bot', fullName: 'Amb. Bello Umar Daura (Sample)', position: 'Chairman, Board of Trustees', lga: 'Daura', term: '2024–2029', phone: '0800-000-0201', status: 'Active' },
-  { id: 'ld-bot-2', tier: 'bot', fullName: 'Prof. Halima Sani Mani (Sample)', position: 'Trustee (Education & Policy)', lga: 'Mani', term: '2024–2029', phone: '0800-000-0202', status: 'Active' },
-  { id: 'ld-bot-3', tier: 'bot', fullName: 'Alh. Garba Danlami Kankia (Sample)', position: 'Trustee (Finance & Ethics)', lga: 'Kankia', term: '2024–2029', phone: '0800-000-0203', status: 'Active' },
-  { id: 'ld-bot-4', tier: 'bot', fullName: 'Engr. Yusuf Ado Baure (Sample)', position: 'Trustee (Infrastructure)', lga: 'Baure', term: '2024–2029', phone: '0800-000-0204', status: 'Active' },
-  { id: 'ld-bot-5', tier: 'bot', fullName: 'Barr. Fatima Lawal Mashi (Sample)', position: 'Secretary, Board of Trustees', lga: 'Mashi', term: '2024–2029', phone: '0800-000-0205', status: 'Active' },
-
-  // Advisory Council (5 Patrons & Matrons)
-  { id: 'ld-adv-1', tier: 'advisory', fullName: 'Alh. Tijjani Musa Zango (Sample)', position: 'Grand Patron', lga: 'Zango', term: '2024–2028', phone: '0800-000-0211', status: 'Active' },
-  { id: 'ld-adv-2', tier: 'advisory', fullName: 'Hajiya Saudatu Ibrahim (Sample)', position: 'Zonal Matron', lga: 'Daura', term: '2024–2028', phone: '0800-000-0212', status: 'Active' },
-  { id: 'ld-adv-3', tier: 'advisory', fullName: 'Dr. Haruna Jibrin Ingawa (Sample)', position: 'Senior Patron', lga: 'Ingawa', term: '2024–2028', phone: '0800-000-0213', status: 'Active' },
-  { id: 'ld-adv-4', tier: 'advisory', fullName: 'Hajiya Maimuna Tukur (Sample)', position: 'Patroness (Women Empowerment)', lga: "Mai'adua", term: '2024–2028', phone: '0800-000-0214', status: 'Active' },
-  { id: 'ld-adv-5', tier: 'advisory', fullName: 'Mallam Idris Kofar Gari (Sample)', position: 'Community Elder Advisor', lga: 'Kusada', term: '2024–2028', phone: '0800-000-0215', status: 'Active' },
-
-  // Executive Committee (Exact provided structure — Ingawa LGA, Yandoma Ward · Kwado, Katsina State)
+  // Executive Committee (Exact submitted structure — Ingawa LGA, Yandoma Ward · Kwado, Katsina State)
   { id: 'ld-ex-01', tier: 'zonal_exco', fullName: 'Ismail Yahaya', position: 'Coordinator', lga: 'Ingawa', ward: 'Yandoma', term: 'Current', phone: '08034415491', status: 'Active' },
   { id: 'ld-ex-02', tier: 'zonal_exco', fullName: 'Abdurrauf Sale', position: 'Deputy Coordinator', lga: 'Ingawa', ward: 'Yandoma', term: 'Current', phone: '08149956427', status: 'Active' },
   { id: 'ld-ex-03', tier: 'zonal_exco', fullName: 'Babangida Aliyu', position: 'Secretary General', lga: 'Ingawa', ward: 'Yandoma', term: 'Current', phone: '08036174791', status: 'Active' },
@@ -702,195 +653,39 @@ export const INITIAL_LEADERS: LeaderRecord[] = [
   { id: 'ld-ex-11', tier: 'zonal_exco', fullName: 'Yunusa Sale', position: 'Organizing Sec.', lga: 'Ingawa', ward: 'Yandoma', term: 'Current', phone: '—', status: 'Active' },
   { id: 'ld-ex-12', tier: 'zonal_exco', fullName: '- To be filled -', position: 'Women Leader', lga: 'Ingawa', ward: 'Yandoma', term: 'Current', phone: '—', status: 'Vacant' },
 
-  // Kwamitoci - Committees (5 committees from provided chart)
+  // Kwamitoci - Committees (5 committees from submitted chart)
   { id: 'ld-cm-1', tier: 'committee', committeeName: 'Tsare-tsare', fullName: 'Ismail Yahaya', position: 'Planning & Strategy Committee', lga: 'Ingawa', ward: 'Yandoma', term: 'Current', phone: '08034415491', status: 'Active' },
   { id: 'ld-cm-2', tier: 'committee', committeeName: 'Ilimi & Horarwa', fullName: 'To be assigned', position: 'Education & Training Committee', lga: 'Ingawa', ward: 'Yandoma', term: 'Current', phone: '—', status: 'Active' },
   { id: 'ld-cm-3', tier: 'committee', committeeName: 'Aikin Alheri', fullName: 'Malam Yahaya Yellu', position: 'Charity & Welfare Committee', lga: 'Ingawa', ward: 'Yandoma', term: 'Current', phone: '—', status: 'Active' },
   { id: 'ld-cm-4', tier: 'committee', committeeName: 'Media', fullName: 'Abdullahi Nasir', position: 'Media & Publicity Committee', lga: 'Ingawa', ward: 'Yandoma', term: 'Current', phone: '—', status: 'Active' },
   { id: 'ld-cm-5', tier: 'committee', committeeName: 'Tsaro & Ladabi', fullName: 'Malam Saidu', position: 'Security & Discipline Committee', lga: 'Ingawa', ward: 'Yandoma', term: 'Current', phone: '—', status: 'Active' },
 
-  // LGA Coordinators (All 12 LGAs; Ingawa updated with Ismail Yahaya)
-  { id: 'ld-lg-01', tier: 'lga_coordinator', fullName: 'Hamisu Sani Daura (Sample)', position: 'LGA Coordinator', lga: 'Daura', term: '2024–2027', phone: '0800-000-0401', status: 'Active' },
-  { id: 'ld-lg-02', tier: 'lga_coordinator', fullName: 'Zainab Ibrahim Dankum (Sample)', position: 'LGA Coordinator', lga: 'Baure', term: '2024–2027', phone: '0800-000-0105', status: 'Active' },
-  { id: 'ld-lg-03', tier: 'lga_coordinator', fullName: 'Abubakar Lawal Yardaje (Sample)', position: 'LGA Coordinator', lga: 'Zango', term: '2024–2027', phone: '0800-000-0106', status: 'Active' },
-  { id: 'ld-lg-04', tier: 'lga_coordinator', fullName: 'Tahir Adamu Koza (Sample)', position: 'LGA Coordinator', lga: "Mai'adua", term: '2024–2027', phone: '0800-000-0404', status: 'Active' },
-  { id: 'ld-lg-05', tier: 'lga_coordinator', fullName: 'Ismail Musa Karkarku (Sample)', position: 'LGA Coordinator', lga: 'Sandamu', term: '2024–2027', phone: '0800-000-0405', status: 'Active' },
-  { id: 'ld-lg-06', tier: 'lga_coordinator', fullName: 'Jamilu Sule Sonkaya (Sample)', position: 'LGA Coordinator', lga: 'Mashi', term: '2024–2027', phone: '0800-000-0406', status: 'Active' },
-  { id: 'ld-lg-07', tier: 'lga_coordinator', fullName: 'Nura Bello Jani (Sample)', position: 'LGA Coordinator', lga: 'Mani', term: '2024–2027', phone: '0800-000-0407', status: 'Active' },
-  { id: 'ld-lg-08', tier: 'lga_coordinator', fullName: 'Auwal Garba Sirika (Sample)', position: 'LGA Coordinator', lga: 'Dutsi', term: '2024–2027', phone: '0800-000-0408', status: 'Active' },
+  // Submitted LGA Coordinator
   { id: 'ld-lg-09', tier: 'lga_coordinator', fullName: 'Ismail Yahaya', position: 'Coordinator (Kwado / Yandoma)', lga: 'Ingawa', ward: 'Yandoma', term: 'Current', phone: '08034415491', status: 'Active' },
-  { id: 'ld-lg-10', tier: 'lga_coordinator', fullName: 'Haruna Sani Dudunni (Sample)', position: 'LGA Coordinator', lga: 'Kusada', term: '2024–2027', phone: '0800-000-0410', status: 'Active' },
-  { id: 'ld-lg-11', tier: 'lga_coordinator', fullName: 'Bashir Lawal Tafashiya (Sample)', position: 'LGA Coordinator', lga: 'Kankia', term: '2024–2027', phone: '0800-000-0411', status: 'Active' },
-  { id: 'ld-lg-12', tier: 'lga_coordinator', fullName: 'Sani Umaru Doro (Sample)', position: 'LGA Coordinator', lga: 'Bindawa', term: '2024–2027', phone: '0800-000-0412', status: 'Active' },
 
-  // Matakin Ward — Yandoma Ward (Exact provided officials)
+  // Matakin Ward — Yandoma Ward (Exact submitted officials)
   { id: 'ld-wd-01', tier: 'ward_official', fullName: 'Sadik Sani', position: 'Ward Coordinator', lga: 'Ingawa', ward: 'Yandoma', term: 'Current', phone: '—', status: 'Active' },
   { id: 'ld-wd-02', tier: 'ward_official', fullName: 'Mustafa Sulaiman', position: 'Ward Secretary', lga: 'Ingawa', ward: 'Yandoma', term: 'Current', phone: '—', status: 'Active' },
   { id: 'ld-wd-03', tier: 'ward_official', fullName: 'Yunusa Sale', position: 'Ward Organizer', lga: 'Ingawa', ward: 'Yandoma', term: 'Current', phone: '—', status: 'Active' },
   { id: 'ld-wd-04', tier: 'ward_official', fullName: 'Kabir Saidu', position: 'Ward Youth/Women', lga: 'Ingawa', ward: 'Yandoma', term: 'Current', phone: '—', status: 'Active' },
 
-  // Matakin Polling Unit (Grassroots structure from provided chart)
+  // Matakin Polling Unit (Grassroots structure from submitted chart)
   { id: 'ld-pu-01', tier: 'polling_unit', fullName: 'Shugaban Kowace Rumfa', position: 'Unit Coordinator (Mambobi 5–10 a Kowace Rumfa)', lga: 'Ingawa', ward: 'Yandoma', term: 'Current', phone: '—', status: 'Active' },
   { id: 'ld-pu-02', tier: 'polling_unit', fullName: 'Mambobi 30 — Wakilan Farko', position: 'Pioneer Representatives (Kwado, Katsina State)', lga: 'Ingawa', ward: 'Yandoma', term: 'Current', phone: '08034415491', status: 'Active' },
 ];
 
-export const INITIAL_FINANCE: FinanceRecord[] = [
-  {
-    id: 'tx-001',
-    receiptNo: 'DZPF/FIN/2026/0101',
-    type: 'Income',
-    category: 'Membership Registration Fees',
-    amountNgn: 485000,
-    lga: 'Daura',
-    payerOrPayee: 'Daura LGA Chapter Batch #12',
-    purpose: 'Q4 2026 registration fees (97 members)',
-    paymentMethod: 'Bank Transfer',
-    providerReference: 'BNK-2026-88412',
-    status: 'Confirmed',
-    approvedBy: 'Ibrahim Shehu Majigiri',
-    date: '2026-11-08',
-  },
-  {
-    id: 'tx-002',
-    receiptNo: 'DZPF/FIN/2026/0102',
-    type: 'Income',
-    category: 'Monthly Dues',
-    amountNgn: 620000,
-    lga: 'Kankia',
-    payerOrPayee: 'Kankia Chapter Remittance',
-    purpose: 'Monthly membership dues — Oct/Nov 2026',
-    paymentMethod: 'Bank Transfer',
-    providerReference: 'BNK-2026-88901',
-    status: 'Confirmed',
-    approvedBy: 'Hajiya Bilkisu Sani Bindawa',
-    date: '2026-11-19',
-  },
-  {
-    id: 'tx-003',
-    receiptNo: 'DZPF/FIN/2026/0103',
-    type: 'Income',
-    category: 'Donations & Grants',
-    amountNgn: 2500000,
-    lga: 'Zonal HQ',
-    payerOrPayee: 'Patrons Education Endowment (Sample)',
-    purpose: 'Seed grant for Katsina North solar borehole & youth skills hub',
-    paymentMethod: 'Bank Transfer',
-    providerReference: 'GRT-2026-00419',
-    status: 'Confirmed',
-    approvedBy: 'Alh. Sani Abdullahi Kofar Baru',
-    date: '2026-11-28',
-  },
-  {
-    id: 'tx-004',
-    receiptNo: 'DZPF/FIN/2026/0104',
-    type: 'Income',
-    category: 'Monthly Dues',
-    amountNgn: 310000,
-    lga: 'Mani',
-    payerOrPayee: 'Mani Chapter Dues',
-    purpose: 'Monthly membership dues — Nov 2026',
-    paymentMethod: 'Payment Provider',
-    providerReference: 'PRV-PENDING-3012',
-    status: 'PendingProvider',
-    approvedBy: 'Pending Confirmation',
-    date: '2026-12-12',
-  },
-  {
-    id: 'tx-005',
-    receiptNo: 'DZPF/FIN/2026/0105',
-    type: 'Expense',
-    category: 'Community Projects',
-    amountNgn: 890000,
-    lga: 'Sandamu',
-    payerOrPayee: 'Sahel Water Works (Sample Vendor)',
-    purpose: 'Phase 1 borehole rehabilitation — Fago community',
-    paymentMethod: 'Bank Transfer',
-    providerReference: 'EXP-2026-44102',
-    status: 'Confirmed',
-    approvedBy: 'Alh. Sani Abdullahi / Ibrahim Shehu',
-    date: '2026-12-03',
-  },
-  {
-    id: 'tx-006',
-    receiptNo: 'DZPF/FIN/2026/0106',
-    type: 'Expense',
-    category: 'Events & Townhalls',
-    amountNgn: 245000,
-    lga: 'Zonal HQ',
-    payerOrPayee: 'Daura Civic Hall Secretariat',
-    purpose: 'Logistics, stationery & printing for Q4 General Assembly',
-    paymentMethod: 'Cheque',
-    providerReference: 'CHQ-2026-0098',
-    status: 'Confirmed',
-    approvedBy: 'Dr. Musa Garba / Hajiya Bilkisu',
-    date: '2026-12-09',
-  },
-  {
-    id: 'tx-007',
-    receiptNo: 'DZPF/FIN/2026/0107',
-    type: 'Income',
-    category: 'Membership Registration Fees',
-    amountNgn: 145000,
-    lga: "Mai'adua",
-    payerOrPayee: "Mai'adua Ward Transfer #5",
-    purpose: 'Registration fees — reference mismatch under review',
-    paymentMethod: 'Payment Provider',
-    providerReference: 'PRV-DISP-7741',
-    status: 'Disputed',
-    approvedBy: 'Under Finance Review',
-    date: '2026-12-16',
-  },
-  {
-    id: 'tx-008',
-    receiptNo: 'DZPF/FIN/2026/0108',
-    type: 'Income',
-    category: 'Monthly Dues',
-    amountNgn: 420000,
-    lga: 'Baure',
-    payerOrPayee: 'Baure Chapter Remittance',
-    purpose: 'Annual solidarity dues batch',
-    paymentMethod: 'Bank Transfer',
-    providerReference: 'BNK-2026-90124',
-    status: 'Confirmed',
-    approvedBy: 'Ibrahim Shehu Majigiri',
-    date: '2026-12-18',
-  },
-];
+export const INITIAL_FINANCE: FinanceRecord[] = [];
 
 export const INITIAL_BANK_ACCOUNT: BankAccountMasked = {
-  accountName: 'Daura Zone Progressive Forum (Sample Trust)',
-  bankName: 'First-Tier Nigerian Commercial Bank (TBD)',
-  accountNumberMasked: '••••••4829',
+  accountName: 'Daura Zone Progressive Forum (DZPF)',
+  bankName: 'Not configured yet',
+  accountNumberMasked: 'Not set',
   providerStatus: 'Unselected (Awaiting Org Decision)',
-  lastUpdated: '2026-10-15',
-  lastApprovers: 'Chairman + Financial Secretary (2FA verified)',
+  lastUpdated: '—',
+  lastApprovers: '—',
 };
 
-export const INITIAL_APPROVAL_REQUESTS: FinanceApprovalRequest[] = [
-  {
-    id: 'apr-001',
-    requestType: 'BankDetailUpdate',
-    summary: 'Update secondary collection sub-account for Education Endowment Fund (masked ••••7190).',
-    proposedByUid: 'sample-treasurer-uid',
-    proposedByName: 'Ibrahim Shehu Majigiri (Financial Secretary)',
-    twoFactorConfirmed: true,
-    status: 'Pending',
-    createdAt: '2026-12-20T10:15:00Z',
-  },
-  {
-    id: 'apr-002',
-    requestType: 'LargeExpense',
-    summary: 'Release Phase 2 solar panel installation payment for Fago Borehole (Sandamu LGA).',
-    amountNgn: 650000,
-    proposedByUid: 'sample-chairman-uid',
-    proposedByName: 'Alh. Sani Abdullahi (Chairman)',
-    approverUid: 'sample-treasurer-uid',
-    approverName: 'Ibrahim Shehu Majigiri',
-    twoFactorConfirmed: true,
-    status: 'Approved',
-    createdAt: '2026-12-01T14:22:00Z',
-  },
-];
+export const INITIAL_APPROVAL_REQUESTS: FinanceApprovalRequest[] = [];
 
 export const INITIAL_DOCUMENTS: VaultDocument[] = [
   {
@@ -898,7 +693,7 @@ export const INITIAL_DOCUMENTS: VaultDocument[] = [
     refNumber: 'DZPF/HQ/EXCO/2024/0001',
     docType: 'Constitution',
     language: 'en',
-    title: 'DZPF Constitution (Kundin Tsarin Mulki) — 2024 Consolidated Edition',
+    title: 'DZPF Constitution (Kundin Tsarin Mulki)',
     body: `ARTICLE 1: NAME, SUPREMACY & MOTTO
 The organization shall be known as the Daura Zone Progressive Forum (DZPF), serving all 12 Local Government Areas of Katsina North Senatorial District: Daura, Baure, Zango, Mai'adua, Sandamu, Mashi, Mani, Dutsi, Ingawa, Kusada, Kankia, and Bindawa.
 
@@ -910,264 +705,22 @@ ARTICLE 2: AIMS & OBJECTIVES
 ARTICLE 3: MEMBERSHIP & DATA PRIVACY
 Membership is open to every law-abiding indigene or resident of Katsina North who subscribes to these aims. All personal data shall be collected solely with informed consent and protected under applicable Nigerian data protection law (NDPA).
 
-ARTICLE 4: ORGANS OF THE FORUM
-(a) Board of Trustees (BoT)
-(b) Advisory Council (Patrons & Matrons)
-(c) Zonal Executive Committee (15 elected positions)
-(d) Four Standing Committees
-(e) 12 LGA Executive Committees & Ward Chapters
-
-ARTICLE 5: FINANCIAL GOVERNANCE
+ARTICLE 4: FINANCIAL GOVERNANCE
 No bank or wallet account detail may be modified, and no disbursement beyond threshold approved, without two distinct authorized signatories (dual approval), 2FA verification, and an immutable audit log entry.`,
-    createdBy: 'Board of Trustees / Secretariat',
+    createdBy: 'Daura Zone Progressive Forum (DZPF)',
     createdAt: '2024-02-14',
     adminApproved: true,
-    version: 2,
-    changeNote: 'Added Article 5 dual-approval financial safeguard & NDPA privacy clause (requires legal counsel review).',
-  },
-  {
-    id: 'doc-min-01',
-    refNumber: 'DZPF/HQ/SEC/2026/0038',
-    docType: 'Minutes',
-    language: 'en',
-    title: 'Minutes — Q4 Zonal Executive Committee Meeting (Daura Civic Hall)',
-    body: `DATE: 9th December 2026 | TIME: 10:30 AM
-VENUE: Daura Civic Hall Conference Room, Katsina State
-CHAIR: Alh. Sani Abdullahi Kofar Baru (Zonal Chairman)
-
-ATTENDANCE: 13 of 15 Zonal ExCo members present; 2 apologies recorded (Sandamu & Dutsi).
-
-AGENDA & RESOLUTIONS:
-1. Review of 12-LGA Membership Audit: Secretariat confirmed digital registration rollout across all 12 LGAs; unique ID format DZPF/[LGA]/0001 adopted.
-2. Borehole Rehabilitation (Sandamu): Phase 1 completed. Phase 2 approved under dual-signatory release.
-3. Hausa & English Outreach: All member notices and official invitations shall henceforth be available in both Hausa and English.
-4. Payment Provider Selection: Deferred to next General Assembly pending BoT review of fees, NDPA compliance, and settlement terms.
-
-ADJOURNMENT: Meeting adjourned at 1:15 PM.`,
-    createdBy: 'Dr. Musa Garba Kongolam (Zonal Secretary)',
-    createdAt: '2026-12-09',
-    adminApproved: true,
-    version: 1,
-  },
-  {
-    id: 'doc-cert-01',
-    refNumber: 'DZPF/HQ/SEC/2024/0003',
-    docType: 'Certificate',
-    language: 'en',
-    title: 'CAC Incorporated Trustees Registration File (Sample Placeholder)',
-    body: `CERTIFICATE METADATA (SAMPLE ONLY — REPLACE WITH OFFICIAL FILING)
-Issuing Authority: Corporate Affairs Commission (CAC), Federal Republic of Nigeria
-Part: Part F — Incorporated Trustees
-Status: Placeholder / Pending Upload of Official Scanned PDF
-Registered Address: Zonal Secretariat, Daura, Katsina State
-Custodian: Zonal Secretary & Legal Adviser
-
-NOTE: Upload verified PDF scan to restricted cloud object storage (do not store raw multi-MB binaries directly inside Firestore documents).`,
-    createdBy: 'Legal Adviser',
-    createdAt: '2024-03-01',
-    adminApproved: true,
-    version: 1,
-  },
-  {
-    id: 'doc-let-01',
-    refNumber: 'DZPF/HQ/SEC/2026/0041',
-    docType: 'Invitation',
-    language: 'ha',
-    title: 'Takardar Gayyata — Taron Shugabannin Kananan Hukumomi 12',
-    body: `Zuwa ga: Duk Ko’odinetocin Kananan Hukumomi 12,
-Shiyyar Katsina ta Arewa (DZPF).
-
-Taken Wasika: GAYYATA ZUWA TARON ZANGO NA HUXU (Q4)
-
-Assalamu Alaikum,
-An gayyace ku cikin girmamawa zuwa taron shugabannin shiyya da na Kananan Hukumomi 12 na Daura Zone Progressive Forum (DZPF) da za a gudanar domin duba ci gaban ayyukan al’umma da rajistar mambobi.
-
-Rana: [A CIKA RANA]
-Lokaci: 10:00 na safe
-Wuri: Babban Dakin Taro na Daura
-
-Muna fata za ku halarta a kan lokaci.
-
-Nagode,
-Dr. Musa Garba Kongolam
-Sakataren Shiyya, DZPF`,
-    recipient: 'All 12 LGA Coordinators',
-    createdBy: 'Dr. Musa Garba Kongolam',
-    createdAt: '2026-12-15',
-    adminApproved: true,
     version: 1,
   },
 ];
 
-export const INITIAL_EVENTS: EventRecord[] = [
-  {
-    id: 'evt-001',
-    title: '2027 Katsina North Grassroots Development Summit',
-    eventType: 'Summit',
-    lga: 'All 12 LGAs',
-    venue: 'Daura Civic Hall Auditorium',
-    date: '2027-01-16',
-    time: '10:00 AM',
-    agenda: 'Annual strategic review, scholarship disbursement report, and 12-LGA ward charter launch.',
-    owner: 'Zonal Secretariat',
-    status: 'Upcoming',
-    budgetNgn: 850000,
-    attendance: {
-      'mem-001': 'Present',
-      'mem-002': 'Present',
-      'mem-003': 'Present',
-      'mem-004': 'Present',
-      'mem-006': 'Excused',
-    },
-  },
-  {
-    id: 'evt-002',
-    title: 'Youth Digital Literacy & Civic Data Workshop',
-    eventType: 'Training',
-    lga: 'Kankia',
-    venue: 'Kankia LGA Townhall Center',
-    date: '2027-01-24',
-    time: '9:30 AM',
-    agenda: 'Hands-on training for Ward Youth Leaders on privacy-first member registration and record keeping.',
-    owner: 'Umar Faruk Yusuf',
-    status: 'Upcoming',
-    budgetNgn: 320000,
-    attendance: {
-      'mem-002': 'Present',
-      'mem-003': 'Present',
-      'mem-013': 'Present',
-    },
-  },
-  {
-    id: 'evt-003',
-    title: 'Fago Community Solar Borehole Rehabilitation (Phase 2)',
-    eventType: 'Project',
-    lga: 'Sandamu',
-    venue: 'Fago A Ward Square',
-    date: '2027-02-05',
-    time: '8:30 AM',
-    agenda: 'Solar pump commissioning, water committee handover, and community maintenance briefing.',
-    owner: 'Rabi’u Ado Dutsi',
-    status: 'Ongoing',
-    budgetNgn: 1540000,
-    outcomeReport: 'Phase 1 casing and pressure testing completed successfully (serving ~1,800 residents).',
-    attendance: {
-      'mem-007': 'Present',
-      'mem-001': 'Excused',
-    },
-  },
-  {
-    id: 'evt-004',
-    title: "Mai'adua Women Cooperative Empowerment Roundtable",
-    eventType: 'Townhall',
-    lga: "Mai'adua",
-    venue: 'Kongolam Community Hall',
-    date: '2026-12-08',
-    time: '11:00 AM',
-    agenda: 'Micro-grant accountability rules and cooperative savings literacy.',
-    owner: 'Hajiya Amina Bello Rimaye',
-    status: 'Completed',
-    budgetNgn: 180000,
-    outcomeReport: '64 women cooperative representatives attended; action plan submitted to ExCo.',
-    attendance: {
-      'mem-002': 'Present',
-      'mem-004': 'Present',
-      'mem-005': 'Present',
-    },
-  },
-];
+export const INITIAL_EVENTS: EventRecord[] = [];
 
-export const INITIAL_NOTICES: NoticeRecord[] = [
-  {
-    id: 'ntc-001',
-    title: 'Rollout of Privacy-Safe Digital ID Cards (All 12 LGAs)',
-    body: 'All approved members across Daura, Baure, Zango, Mai’adua, Sandamu, Mashi, Mani, Dutsi, Ingawa, Kusada, Kankia, and Bindawa may now preview and print their QR-verified DZPF Digital ID Card via their LGA Coordinator or Member Portal. Only members with recorded photo consent display portraits.',
-    scopeLga: 'All 12 LGAs',
-    author: 'Zonal Secretariat',
-    createdAt: '2026-12-19',
-  },
-  {
-    id: 'ntc-002',
-    title: 'Kankia Ward Verification Schedule',
-    body: 'Kankia Ward Officials are reminded to finalize verification of pending applications before the January 2027 Summit.',
-    scopeLga: 'Kankia',
-    scopeWard: 'Galadima A',
-    author: 'Kankia LGA Coordinator',
-    createdAt: '2026-12-21',
-  },
-];
+export const INITIAL_NOTICES: NoticeRecord[] = [];
 
-export const INITIAL_COMPLAINTS: ComplaintRecord[] = [
-  {
-    id: 'cmp-001',
-    caseRef: 'DZPF-CMP-2026-004',
-    reporterUid: 'sample-member-uid',
-    reporterLabel: 'Confidential Reporter (Redacted)',
-    subject: 'Delay in issuing paper receipt for November chapter dues',
-    category: 'Finance',
-    lga: "Mai'adua",
-    description: 'Submitted chapter dues transfer reference on Dec 16; awaiting provider confirmation and official digital receipt.',
-    status: 'UnderReview',
-    createdAt: '2026-12-18',
-  },
-];
+export const INITIAL_COMPLAINTS: ComplaintRecord[] = [];
 
-export const INITIAL_PRIVACY_REQUESTS: PrivacyRequestRecord[] = [
-  {
-    id: 'prv-001',
-    requesterUid: 'sample-user-7',
-    memberId: 'DZPF/SD/0007',
-    memberName: 'Khadija Haruna Fago',
-    requestType: 'Correction',
-    details: 'Request to update occupation field from "Intern Nurse" to "Nurse".',
-    status: 'Open',
-    createdAt: '2026-12-20',
-  },
-];
+export const INITIAL_PRIVACY_REQUESTS: PrivacyRequestRecord[] = [];
 
-export const INITIAL_AUDIT_LOGS: AuditLogEntry[] = [
-  {
-    id: 'aud-001',
-    actorUid: 'sample-chairman-uid',
-    actorName: 'Alh. Sani Abdullahi Kofar Baru',
-    actorRole: 'super_admin',
-    action: 'DUAL_APPROVAL_COMPLETED',
-    targetCollection: 'financeApprovalRequests',
-    targetId: 'apr-002',
-    summary: 'Approved Phase 2 Fago borehole disbursement (₦650,000) with second approver & 2FA confirmed.',
-    timestamp: '2026-12-01 14:25 WAT',
-  },
-  {
-    id: 'aud-002',
-    actorUid: 'sample-sec-uid',
-    actorName: 'Dr. Musa Garba Kongolam',
-    actorRole: 'secretary',
-    action: 'DOCUMENT_APPROVED',
-    targetCollection: 'documents',
-    targetId: 'doc-min-01',
-    summary: 'Reviewed and approved Q4 Zonal ExCo minutes (DZPF/HQ/SEC/2026/0038).',
-    timestamp: '2026-12-09 16:40 WAT',
-  },
-  {
-    id: 'aud-003',
-    actorUid: 'sample-treasurer-uid',
-    actorName: 'Ibrahim Shehu Majigiri',
-    actorRole: 'treasurer',
-    action: 'BANK_UPDATE_PROPOSED',
-    targetCollection: 'financeApprovalRequests',
-    targetId: 'apr-001',
-    summary: 'Submitted bank sub-account update proposal (pending second approver sign-off).',
-    timestamp: '2026-12-20 10:15 WAT',
-  },
-  {
-    id: 'aud-004',
-    actorUid: 'sample-sec-uid',
-    actorName: 'Dr. Musa Garba Kongolam',
-    actorRole: 'secretary',
-    action: 'CSV_SAFE_EXPORT',
-    targetCollection: 'members',
-    targetId: 'batch-12-lgas',
-    summary: 'Exported privacy-filtered member roster (NIN and private bank fields excluded).',
-    timestamp: '2026-12-21 09:05 WAT',
-  },
-];
+export const INITIAL_AUDIT_LOGS: AuditLogEntry[] = [];
+

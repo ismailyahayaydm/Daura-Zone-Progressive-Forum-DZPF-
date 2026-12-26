@@ -62,6 +62,7 @@ interface FinanceViewProps {
   onConsumeOpenAdd?: () => void;
   initialPayoutMemberId?: string;
   onConsumeInitialPayoutMember?: () => void;
+  onOpenMemberBankDetails?: () => void;
 }
 
 export function FinanceView({
@@ -79,6 +80,7 @@ export function FinanceView({
   onConsumeOpenAdd,
   initialPayoutMemberId,
   onConsumeInitialPayoutMember,
+  onOpenMemberBankDetails,
 }: FinanceViewProps) {
   const copy = t(language);
   const canView = canPerformAction(session, 'view_finance');
@@ -180,7 +182,7 @@ export function FinanceView({
     const amount = Number(form.amountNgn);
     if (!Number.isFinite(amount) || amount <= 0) return;
     onAddRecord({
-      receiptNo: generateDocRef('FIN', records.length + 101),
+      receiptNo: generateDocRef('FIN', records.length + 1),
       type: form.type,
       category: form.category,
       amountNgn: amount,
@@ -317,14 +319,36 @@ export function FinanceView({
                 Only active members with saved, consented bank details appear below. Payouts require dual approval (2 distinct officers) + 2FA confirmation before payment provider dispatch.
               </p>
             </div>
-            <span className="text-[11px] font-medium text-amber-800 shrink-0">
-              Provider: Unselected (Awaiting Org Decision)
-            </span>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {onOpenMemberBankDetails && (
+                <button
+                  type="button"
+                  onClick={onOpenMemberBankDetails}
+                  className="px-2.5 py-1 text-[11px] font-semibold text-[#0B5345] bg-[#EAF2EF] rounded-md hover:bg-[#d7e8e1] cursor-pointer"
+                >
+                  Link Member Bank Details →
+                </button>
+              )}
+              <span className="text-[11px] font-medium text-amber-800">
+                Provider: Unselected (Awaiting Org Decision)
+              </span>
+            </div>
           </div>
 
           {payoutEligibleMembers.length === 0 ? (
-            <div className="text-xs text-[#52635D] bg-[#F9FBFA] border border-[#DCE3E0] rounded-lg p-4">
-              No members have added consented receiving bank details yet. Once a member saves their Nigerian bank account in the Member Portal (&ldquo;My Bank Details&rdquo;), it automatically appears here linked and ready for dual-approved payout.
+            <div className="text-xs text-[#52635D] bg-[#F9FBFA] border border-[#DCE3E0] rounded-lg p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <span>
+                No members have added consented receiving bank details yet. Members can add theirs in the Member Portal (&ldquo;My Bank Details&rdquo;), or an authorized officer can link a member&apos;s bank account under Members → Bank Details.
+              </span>
+              {onOpenMemberBankDetails && (
+                <button
+                  type="button"
+                  onClick={onOpenMemberBankDetails}
+                  className="px-3 py-1.5 text-xs font-semibold bg-[#0B5345] text-white rounded-lg hover:bg-[#07382F] whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  Link Member Bank Details →
+                </button>
+              )}
             </div>
           ) : (
             <div className="space-y-4">
@@ -479,7 +503,12 @@ export function FinanceView({
         )}
 
         <div className="space-y-3">
-          {approvals.map((req) => {
+          {approvals.length === 0 ? (
+            <div className="text-xs text-[#52635D] bg-[#F9FBFA] border border-[#DCE3E0] rounded-lg p-4">
+              No pending or past approval requests recorded yet.
+            </div>
+          ) : (
+            approvals.map((req) => {
             const checkResult = validateDualApproval(
               req,
               session.uid,
@@ -555,7 +584,8 @@ export function FinanceView({
                 )}
               </div>
             );
-          })}
+          })
+          )}
         </div>
 
         {canRecord && (
@@ -641,7 +671,14 @@ export function FinanceView({
               </tr>
             </thead>
             <tbody className="divide-y divide-[#DCE3E0]">
-              {filtered.map((tx) => (
+              {filtered.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="py-8 text-center text-sm text-[#52635D]">
+                    No financial transactions recorded yet.
+                  </td>
+                </tr>
+              ) : (
+                filtered.map((tx) => (
                 <tr key={tx.id} className="hover:bg-[#F9FBFA]">
                   <td className="py-3 px-4 whitespace-nowrap">
                     <div className="font-mono text-xs font-medium text-[#0B5345]">{tx.receiptNo}</div>
@@ -695,7 +732,8 @@ export function FinanceView({
                     </div>
                   </td>
                 </tr>
-              ))}
+              ))
+              )}
             </tbody>
           </table>
         </div>
