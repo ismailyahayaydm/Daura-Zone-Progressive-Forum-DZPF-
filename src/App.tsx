@@ -28,6 +28,7 @@ import {
   User,
   MessageCircle,
   ExternalLink,
+  ScrollText,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -103,6 +104,7 @@ import { LeadershipView } from './components/LeadershipView.tsx';
 import { MembersView } from './components/MembersView.tsx';
 import { FinanceView } from './components/FinanceView.tsx';
 import { DocumentsView } from './components/DocumentsView.tsx';
+import { AdminSpeechStudioView } from './components/AdminSpeechStudioView.tsx';
 import {
   MemberPortalView,
   type MemberSelfProfileUpdate,
@@ -402,7 +404,10 @@ function DzpfApp() {
       setSection('member_home');
     } else if (!isMemberMode && section.startsWith('member_')) {
       setSection('dashboard');
-    } else if (section === 'invitations' && !canPerformAction(session, 'manage_documents')) {
+    } else if (
+      (section === 'invitations' || section === 'ai_speech') &&
+      !canPerformAction(session, 'manage_documents')
+    ) {
       setSection('dashboard');
     } else if (section === 'finance' && !canPerformAction(session, 'view_finance')) {
       setSection('dashboard');
@@ -981,6 +986,12 @@ function DzpfApp() {
         icon: Landmark,
         group: 'admin',
       });
+      items.push({
+        id: 'ai_speech',
+        label: copy.nav.aiSpeech,
+        icon: ScrollText,
+        group: 'admin',
+      });
     }
     if (canPerformAction(session, 'view_audit_logs')) {
       items.push({ id: 'security', label: copy.nav.security, icon: ShieldCheck, group: 'admin' });
@@ -1459,13 +1470,22 @@ function DzpfApp() {
                       </button>
                     )}
                     {canPerformAction(session, 'manage_documents') && (
-                      <button
-                        onClick={() => setSection('invitations')}
-                        className="inline-flex items-center gap-2 px-4 py-2 border border-[#0B5345]/30 text-[#0B5345] bg-white text-xs font-semibold rounded-lg hover:bg-[#EAF2EF] whitespace-nowrap cursor-pointer"
-                      >
-                        <Landmark className="w-3.5 h-3.5" />
-                        VIP Visit Invitation
-                      </button>
+                      <>
+                        <button
+                          onClick={() => setSection('invitations')}
+                          className="inline-flex items-center gap-2 px-4 py-2 border border-[#0B5345]/30 text-[#0B5345] bg-white text-xs font-semibold rounded-lg hover:bg-[#EAF2EF] whitespace-nowrap cursor-pointer"
+                        >
+                          <Landmark className="w-3.5 h-3.5" />
+                          VIP Visit Invitation
+                        </button>
+                        <button
+                          onClick={() => setSection('ai_speech')}
+                          className="inline-flex items-center gap-2 px-4 py-2 border border-[#0B5345] text-white bg-[#0B5345] text-xs font-semibold rounded-lg hover:bg-[#07382F] whitespace-nowrap cursor-pointer"
+                        >
+                          <ScrollText className="w-3.5 h-3.5 text-[#D4AC0D]" />
+                          {copy.nav.aiSpeech}
+                        </button>
+                      </>
                     )}
                     {canPerformAction(session, 'view_finance') && (
                       <button
@@ -1754,6 +1774,18 @@ function DzpfApp() {
                     language={language}
                     initialTab="vip"
                     onAddDocument={handleAddDocument}
+                  />
+                )}
+
+              {section === 'ai_speech' &&
+                !isMemberMode &&
+                canPerformAction(session, 'manage_documents') && (
+                  <AdminSpeechStudioView
+                    session={session}
+                    language={language}
+                    documentsCount={documents.length}
+                    onSaveToVault={handleAddDocument}
+                    onOpenSavedVault={() => setSection('documents')}
                   />
                 )}
 

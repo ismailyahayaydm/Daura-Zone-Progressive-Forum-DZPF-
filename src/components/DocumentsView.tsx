@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   FileText,
-  Printer,
+  FileSpreadsheet,
   Wand2,
   Plus,
   CheckSquare,
@@ -13,7 +13,6 @@ import {
   Landmark,
   Sparkles,
   RotateCcw,
-  Download,
   Copy,
   CheckCircle2,
   FolderOpen,
@@ -30,7 +29,7 @@ import type {
 import { canPerformAction, generateDocRef } from '../lib/dzpfUtils.ts';
 import { t } from '../lib/i18n.ts';
 import { DZPF_ASSETS } from '../data/dzpfSeed.ts';
-import { copyTextSafely, downloadPrintableLetterHtml } from '../lib/letterExport.ts';
+import { copyTextSafely, downloadLetterAsExcel } from '../lib/letterExport.ts';
 import { AiRewriteButton } from './AiRewriteButton.tsx';
 
 const VIP_PRESETS: {
@@ -133,8 +132,9 @@ export function DocumentsView({
   const [vipType, setVipType] = useState<VipRecipientType>('House of Assembly');
   const [vipName, setVipName] = useState('');
   const [vipOffice, setVipOffice] = useState(VIP_PRESETS[0].officePlaceholder);
+  const [vipRecipientSelectsSchedule, setVipRecipientSelectsSchedule] = useState(true);
   const [vipVisitDate, setVipVisitDate] = useState('');
-  const [vipVisitTime, setVipVisitTime] = useState('10:00 AM');
+  const [vipVisitTime, setVipVisitTime] = useState('');
   const [vipDelegation, setVipDelegation] = useState('7 Executive Members led by Coordinator Ismail Yahaya');
   const [vipPurpose, setVipPurpose] = useState(
     'To introduce the leadership structure of Daura Zone Progressive Forum (DZPF), share our community development priorities across Yandoma Ward / Ingawa LGA and Katsina North, and explore areas of mutual cooperation.'
@@ -397,18 +397,160 @@ export function DocumentsView({
           </h2>
           <p className="text-sm text-[#52635D] mt-0.5">
             {canManage && tab === 'vip'
-              ? 'Admin-only courtesy-visit invitation generator with official DZPF letterhead, logo watermark, and PDF export.'
+              ? 'Courtesy-visit invitation generator where recipients select their own convenient date & time, exported cleanly to Excel (.xlsx).'
               : canManage
-              ? 'Constitution (Kundin Tsarin Mulki), meeting minutes, CAC certificates, VIP visit invitations, and official letterhead generator.'
-              : 'Constitution (Kundin Tsarin Mulki), meeting minutes, and official DZPF documents.'}
+              ? 'Constitution (Kundin Tsarin Mulki), meeting minutes, CAC certificates, VIP visit invitations, and official Excel (.xlsx) document export.'
+              : 'Constitution (Kundin Tsarin Mulki), meeting minutes, and official DZPF documents in Excel (.xlsx).'}
           </p>
         </div>
         <button
-          onClick={() => window.print()}
-          className="no-print inline-flex items-center gap-2 px-4 py-2 border border-[#DCE3E0] bg-white text-[#0F1E1A] text-sm font-medium rounded-lg hover:bg-[#F4F6F5] whitespace-nowrap shrink-0"
+          type="button"
+          onClick={async () => {
+            const formalDate = new Date().toLocaleDateString('en-GB', {
+              day: 'numeric',
+              month: 'long',
+              year: 'numeric',
+            });
+            if (tab === 'vip') {
+              const preset = VIP_PRESETS.find((p) => p.type === vipType) || VIP_PRESETS[0];
+              const displayVisitDate = vipRecipientSelectsSchedule
+                ? 'At your convenience (Please indicate: ____ / ____ / 202__)'
+                : vipVisitDate
+                  ? new Date(`${vipVisitDate}T00:00:00`).toLocaleDateString('en-GB', {
+                      weekday: 'long',
+                      day: 'numeric',
+                      month: 'long',
+                      year: 'numeric',
+                    })
+                  : 'At your convenience (Please indicate: ____ / ____ / 202__)';
+              const displayVisitTime = vipRecipientSelectsSchedule
+                ? 'At your convenience (Please indicate: ____ : ____ AM/PM)'
+                : vipVisitTime.trim() || 'At your convenience (Please indicate: ____ : ____ AM/PM)';
+              const text =
+                vipBody.trim() ||
+                (vipRecipientSelectsSchedule
+                  ? `${preset.salutation},\n\nOn behalf of the Executive Committee, Standing Committees, and entire membership of Daura Zone Progressive Forum (DZPF — Ingawa LGA, Yandoma Ward / Kwado & Katsina North Senatorial District), we write to respectfully request the honour of a courtesy visit to your esteemed office at a date and time most convenient for you.\n\nPurpose of Visit:\n${vipPurpose}\n\nVisit Details & Recipient Scheduling:\n- Visit Date: ${displayVisitDate}\n- Visit Time: ${displayVisitTime}\n- Delegation Size: ${vipDelegation}\n\nWe kindly leave the selection of date and time to your esteemed office and will gladly honour whichever slot suits your schedule best. Please let our Secretariat know your chosen date and time at your earliest convenience.\n\nAccept, ${preset.salutation}, the assurances of our highest regards.`
+                  : `${preset.salutation},\n\nOn behalf of the Executive Committee, Standing Committees, and entire membership of Daura Zone Progressive Forum (DZPF — Ingawa LGA, Yandoma Ward / Kwado & Katsina North Senatorial District), we write to respectfully request a courtesy visit to your esteemed office.\n\nPurpose of Visit:\n${vipPurpose}\n\nVisit Details:\n- Visit Date: ${displayVisitDate}\n- Visit Time: ${displayVisitTime}\n- Delegation Size: ${vipDelegation}\n\nWe would be deeply honoured by your kind consideration and look forward to confirmation from your good office.\n\nAccept, ${preset.salutation}, the assurances of our highest regards.`);
+              await downloadLetterAsExcel({
+                filename: `dzpf-vip-invitation-${vipName || vipType}`,
+                logoSrc: DZPF_ASSETS.logo,
+                refNumber: savedRef,
+                dateLabel: formalDate,
+                recipientName: vipName || `[${preset.label} NAME]`,
+                recipientAddress: vipOffice,
+                subject: preset.defaultSubject,
+                bodyText: text,
+                scheduleTitle: vipRecipientSelectsSchedule
+                  ? 'Visit Details & Recipient Scheduling'
+                  : 'Visit Schedule',
+                scheduleRows: vipBody.trim()
+                  ? undefined
+                  : [
+                      {
+                        label: vipRecipientSelectsSchedule ? 'Select Visit Date' : 'Visit Date',
+                        value: displayVisitDate,
+                        editableHint: vipRecipientSelectsSchedule,
+                      },
+                      {
+                        label: vipRecipientSelectsSchedule ? 'Select Visit Time' : 'Visit Time',
+                        value: displayVisitTime,
+                        editableHint: vipRecipientSelectsSchedule,
+                      },
+                      { label: 'Delegation', value: vipDelegation },
+                      { label: 'RSVP / Contact', value: '08034415491 · Coordinator, DZPF' },
+                    ],
+                signatories: [
+                  { name: vipSignatory, role: vipSignatoryRole },
+                  { name: vipSecName, role: 'Secretary General, DZPF' },
+                ],
+                sheetName: 'VIP Invitation',
+              });
+              return;
+            }
+            if (tab === 'letterhead' && letterBody.trim()) {
+              await downloadLetterAsExcel({
+                filename: `dzpf-${template}-${recipientName || 'official'}`,
+                logoSrc: DZPF_ASSETS.logo,
+                refNumber: savedRef,
+                dateLabel: formalDate,
+                recipientName: recipientName || '[Recipient Name]',
+                recipientAddress,
+                subject: subject || `Official ${template}`,
+                bodyText: letterBody,
+                signatories: [{ name: signatoryName, role: `${signatoryRole}, DZPF` }],
+                sheetName: template,
+              });
+              return;
+            }
+            if (tab === 'saved') {
+              const active = savedLetters.find((d) => d.id === selectedSavedId) || savedLetters[0];
+              if (active) {
+                await downloadLetterAsExcel({
+                  filename: `${active.refNumber}-${active.title}`,
+                  logoSrc: DZPF_ASSETS.logo,
+                  refNumber: active.refNumber,
+                  dateLabel: active.createdAt,
+                  recipientName: active.recipient || 'Official Recipient',
+                  subject: active.title,
+                  bodyText: active.body,
+                  signatories: [{ name: active.createdBy, role: 'Authorized Signatory, DZPF' }],
+                  sheetName: active.docType,
+                });
+              }
+              return;
+            }
+            if (tab === 'constitution' && constitutionDocs[0]) {
+              const cDoc = constitutionDocs[0];
+              await downloadLetterAsExcel({
+                filename: `${cDoc.refNumber}-constitution`,
+                logoSrc: DZPF_ASSETS.logo,
+                refNumber: cDoc.refNumber,
+                dateLabel: cDoc.createdAt,
+                recipientName: 'All Members & Officials of DZPF',
+                subject: cDoc.title,
+                bodyText: cDoc.body,
+                signatories: [{ name: cDoc.createdBy, role: 'Custodian, DZPF' }],
+                sheetName: 'Constitution',
+              });
+              return;
+            }
+            if (tab === 'minutes') {
+              const mDoc =
+                selectedDoc && selectedDoc.docType === 'Minutes' ? selectedDoc : minutesDocs[0];
+              if (mDoc) {
+                await downloadLetterAsExcel({
+                  filename: `${mDoc.refNumber}-${mDoc.title}`,
+                  logoSrc: DZPF_ASSETS.logo,
+                  refNumber: mDoc.refNumber,
+                  dateLabel: mDoc.createdAt,
+                  recipientName: 'DZPF Executive & General Assembly',
+                  subject: mDoc.title,
+                  bodyText: mDoc.body,
+                  signatories: [{ name: mDoc.createdBy, role: 'Secretary General, DZPF' }],
+                  sheetName: 'Meeting Minutes',
+                });
+              }
+              return;
+            }
+            if (tab === 'certificates' && certDocs[0]) {
+              const cert = certDocs[0];
+              await downloadLetterAsExcel({
+                filename: `${cert.refNumber}-${cert.title}`,
+                logoSrc: DZPF_ASSETS.logo,
+                refNumber: cert.refNumber,
+                dateLabel: cert.createdAt,
+                recipientName: 'To Whom It May Concern',
+                subject: cert.title,
+                bodyText: cert.body,
+                signatories: [{ name: cert.createdBy, role: 'Custodian, DZPF' }],
+                sheetName: 'Certificate',
+              });
+            }
+          }}
+          className="no-print inline-flex items-center gap-2 px-4 py-2 bg-[#0B5345] text-white text-sm font-medium rounded-lg hover:bg-[#07382F] whitespace-nowrap shrink-0 cursor-pointer"
         >
-          <Printer className="w-4 h-4" />
-          {copy.actions.printPdf}
+          <FileSpreadsheet className="w-4 h-4" />
+          Download Excel (.xlsx)
         </button>
       </div>
 
@@ -450,19 +592,35 @@ export function DocumentsView({
 
       {canManage && tab === 'vip' && (() => {
         const preset = VIP_PRESETS.find((p) => p.type === vipType) || VIP_PRESETS[0];
+        const displayVisitDate = vipRecipientSelectsSchedule
+          ? 'At your convenience (Please select: ____ / ____ / 202__)'
+          : vipVisitDate
+            ? new Date(`${vipVisitDate}T00:00:00`).toLocaleDateString('en-GB', {
+                weekday: 'long',
+                day: 'numeric',
+                month: 'long',
+                year: 'numeric',
+              })
+            : 'At your convenience (Please select: ____ / ____ / 202__)';
+        const displayVisitTime = vipRecipientSelectsSchedule
+          ? 'At your convenience (Please select: ____ : ____ AM/PM)'
+          : vipVisitTime.trim() || 'At your convenience (Please select: ____ : ____ AM/PM)';
+
         const generatedVipText =
           vipBody.trim() ||
-          `${preset.salutation},\n\nOn behalf of the Executive Committee, Standing Committees, and entire membership of Daura Zone Progressive Forum (DZPF — Ingawa LGA, Yandoma Ward / Kwado & Katsina North Senatorial District), we write to respectfully request a courtesy visit to your esteemed office.\n\nPurpose of Visit:\n${vipPurpose}\n\nProposed Details:\n- Preferred Date: ${vipVisitDate || '[TO BE PROVIDED]'}\n- Preferred Time: ${vipVisitTime || '[TO BE PROVIDED]'}\n- Delegation Size: ${vipDelegation}\n\nWe would be deeply honoured by your kind consideration and look forward to confirmation of a convenient date and time.\n\nAccept, ${preset.salutation}, the assurances of our highest regards.`;
+          (vipRecipientSelectsSchedule
+            ? `${preset.salutation},\n\nOn behalf of the Executive Committee, Standing Committees, and entire membership of Daura Zone Progressive Forum (DZPF — Ingawa LGA, Yandoma Ward / Kwado & Katsina North Senatorial District), we write to respectfully request the honour of a courtesy visit to your esteemed office at a date and time most convenient for you.\n\nPurpose of Visit:\n${vipPurpose}\n\nVisit Details & Recipient Scheduling:\n- Visit Date: ${displayVisitDate}\n- Visit Time: ${displayVisitTime}\n- Delegation Size: ${vipDelegation}\n\nWe kindly leave the selection of date and time to your esteemed office and will gladly honour whichever slot suits your schedule best. Please let our Secretariat know your chosen date and time at your earliest convenience.\n\nAccept, ${preset.salutation}, the assurances of our highest regards.`
+            : `${preset.salutation},\n\nOn behalf of the Executive Committee, Standing Committees, and entire membership of Daura Zone Progressive Forum (DZPF — Ingawa LGA, Yandoma Ward / Kwado & Katsina North Senatorial District), we write to respectfully request a courtesy visit to your esteemed office.\n\nPurpose of Visit:\n${vipPurpose}\n\nVisit Details:\n- Visit Date: ${displayVisitDate}\n- Visit Time: ${displayVisitTime}\n- Delegation Size: ${vipDelegation}\n\nWe would be deeply honoured by your kind consideration and look forward to confirmation from your good office.\n\nAccept, ${preset.salutation}, the assurances of our highest regards.`);
 
         return (
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
             <div className="no-print bg-white border border-[#DCE3E0] rounded-xl p-5 space-y-4">
               <div>
                 <h3 className="text-base font-bold text-[#0F1E1A]">
-                  Courtesy-Visit Invitation Builder (Auto Logo Included)
+                  Courtesy-Visit Invitation Builder (Excel Export + Logo)
                 </h3>
                 <p className="text-xs text-[#52635D] mt-0.5">
-                  Send formal visit letters to House of Assembly Members, Senators, LGA Chairmen, Vice Chancellors, Commissioners, Traditional Rulers, or other dignitaries with our official DZPF logo embedded automatically.
+                  Send formal visit letters to dignitaries with our official DZPF logo embedded automatically. Recipients choose their own convenient date &amp; time, and the letter opens directly in Excel without needing a PDF reader.
                 </p>
               </div>
 
@@ -506,22 +664,48 @@ export function DocumentsView({
                     className="w-full px-3 py-2 border border-[#DCE3E0] rounded-lg"
                   />
                 </div>
-                <div>
-                  <label className="block font-medium text-[#52635D] mb-1">Preferred Visit Date</label>
-                  <input
-                    type="date"
-                    value={vipVisitDate}
-                    onChange={(e) => setVipVisitDate(e.target.value)}
-                    className="w-full px-3 py-2 border border-[#DCE3E0] rounded-lg"
-                  />
-                </div>
-                <div>
-                  <label className="block font-medium text-[#52635D] mb-1">Preferred Time</label>
-                  <input
-                    value={vipVisitTime}
-                    onChange={(e) => setVipVisitTime(e.target.value)}
-                    className="w-full px-3 py-2 border border-[#DCE3E0] rounded-lg"
-                  />
+                <div className="sm:col-span-2 bg-[#F6FAF8] border border-[#0B5345]/20 rounded-lg p-3 space-y-2.5">
+                  <label className="flex items-start gap-2 text-xs font-semibold text-[#0B5345] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={vipRecipientSelectsSchedule}
+                      onChange={(e) => {
+                        setVipRecipientSelectsSchedule(e.target.checked);
+                        setVipBody('');
+                        setVipReviewed(false);
+                      }}
+                      className="mt-0.5 accent-[#0B5345]"
+                    />
+                    <span>
+                      Let recipient select their own convenient date &amp; time (Recommended)
+                    </span>
+                  </label>
+                  {vipRecipientSelectsSchedule ? (
+                    <p className="text-[11px] text-[#52635D] leading-relaxed">
+                      The letter will respectfully invite the dignitary to choose any date and time that fits their schedule, with blank Date &amp; Time spaces ready for them to fill in.
+                    </p>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                      <div>
+                        <label className="block font-medium text-[#52635D] mb-1">Visit Date (Optional)</label>
+                        <input
+                          type="date"
+                          value={vipVisitDate}
+                          onChange={(e) => setVipVisitDate(e.target.value)}
+                          className="w-full px-3 py-2 border border-[#DCE3E0] rounded-lg bg-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-medium text-[#52635D] mb-1">Visit Time (Optional)</label>
+                        <input
+                          value={vipVisitTime}
+                          onChange={(e) => setVipVisitTime(e.target.value)}
+                          placeholder="e.g., 10:00 AM"
+                          className="w-full px-3 py-2 border border-[#DCE3E0] rounded-lg bg-white"
+                        />
+                      </div>
+                    </div>
+                  )}
                 </div>
                 <div className="sm:col-span-2">
                   <label className="block font-medium text-[#52635D] mb-1">Delegation</label>
@@ -683,7 +867,7 @@ export function DocumentsView({
                     className="mt-0.5 accent-[#0B5345]"
                   />
                   <span>
-                    I confirm the recipient&apos;s name, title, date, and purpose are accurate before printing or saving this invitation.
+                    I confirm the recipient&apos;s name, title, and purpose are accurate before downloading or saving this invitation.
                   </span>
                 </label>
                 {!vipReviewed && (
@@ -703,15 +887,7 @@ export function DocumentsView({
                         month: 'long',
                         year: 'numeric',
                       });
-                      const displayVisitDate = vipVisitDate
-                        ? new Date(`${vipVisitDate}T00:00:00`).toLocaleDateString('en-GB', {
-                            weekday: 'long',
-                            day: 'numeric',
-                            month: 'long',
-                            year: 'numeric',
-                          })
-                        : '[TO BE PROVIDED]';
-                      await downloadPrintableLetterHtml({
+                      await downloadLetterAsExcel({
                         filename: `dzpf-vip-invitation-${vipName || vipType}`,
                         logoSrc: DZPF_ASSETS.logo,
                         refNumber: savedRef,
@@ -720,11 +896,22 @@ export function DocumentsView({
                         recipientAddress: vipOffice,
                         subject: preset.defaultSubject,
                         bodyText: generatedVipText,
+                        scheduleTitle: vipRecipientSelectsSchedule
+                          ? 'Visit Details & Recipient Scheduling'
+                          : 'Visit Schedule',
                         scheduleRows: vipBody.trim()
                           ? undefined
                           : [
-                              { label: 'Preferred Date', value: displayVisitDate },
-                              { label: 'Preferred Time', value: vipVisitTime || '[TO BE PROVIDED]' },
+                              {
+                                label: vipRecipientSelectsSchedule ? 'Select Visit Date' : 'Visit Date',
+                                value: displayVisitDate,
+                                editableHint: vipRecipientSelectsSchedule,
+                              },
+                              {
+                                label: vipRecipientSelectsSchedule ? 'Select Visit Time' : 'Visit Time',
+                                value: displayVisitTime,
+                                editableHint: vipRecipientSelectsSchedule,
+                              },
                               { label: 'Delegation', value: vipDelegation },
                               { label: 'RSVP / Contact', value: '08034415491 · Coordinator, DZPF' },
                             ],
@@ -732,10 +919,11 @@ export function DocumentsView({
                           { name: vipSignatory, role: vipSignatoryRole },
                           { name: vipSecName, role: 'Secretary General, DZPF' },
                         ],
+                        sheetName: 'VIP Invitation',
                       });
                       setIsExportingVip(false);
                       setVipActionStatus(
-                        'Downloaded official letter with DZPF logo! Open it to print or save as PDF on any phone or computer.'
+                        'Downloaded invitation as Excel (.xlsx) with DZPF logo! Opens directly in Excel, Google Sheets, or WPS without needing a PDF reader.'
                       );
                     }}
                     className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#0B5345] text-white text-xs font-semibold rounded-lg hover:bg-[#07382F] disabled:opacity-60 cursor-pointer"
@@ -743,22 +931,9 @@ export function DocumentsView({
                     {isExportingVip ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
                     ) : (
-                      <Download className="w-3.5 h-3.5" />
+                      <FileSpreadsheet className="w-3.5 h-3.5" />
                     )}
-                    Download Letter (with Logo)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setVipActionStatus(
-                        'Opening browser print dialog. If nothing appears inside the mobile preview, use "Download Letter (with Logo)".'
-                      );
-                      window.print();
-                    }}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-[#DCE3E0] bg-white text-[#0F1E1A] text-xs font-semibold rounded-lg hover:bg-[#F4F6F5] cursor-pointer"
-                  >
-                    <Printer className="w-3.5 h-3.5" />
-                    Print / PDF
+                    Download Excel (.xlsx)
                   </button>
                   <button
                     type="button"
@@ -826,7 +1001,7 @@ export function DocumentsView({
               </div>
             </div>
 
-            {/* Live Printable Executive Official VIP Letterhead (PDF Export Ready) */}
+            {/* Live Executive Official VIP Letterhead (Excel Export Ready) */}
             {(() => {
               const nowDate = new Date();
               const formalDate = nowDate.toLocaleDateString('en-GB', {
@@ -834,14 +1009,6 @@ export function DocumentsView({
                 month: 'long',
                 year: 'numeric',
               });
-              const displayVisitDate = vipVisitDate
-                ? new Date(`${vipVisitDate}T00:00:00`).toLocaleDateString('en-GB', {
-                    weekday: 'long',
-                    day: 'numeric',
-                    month: 'long',
-                    year: 'numeric',
-                  })
-                : '[TO BE PROVIDED]';
               const hasCustomBody = Boolean(vipBody.trim());
 
               return (
@@ -956,7 +1123,9 @@ export function DocumentsView({
                           <em className="italic font-semibold text-[#0F1E1A]">
                             respectfully request the honour of a courtesy visit
                           </em>{' '}
-                          to your esteemed office.
+                          {vipRecipientSelectsSchedule
+                            ? 'to your esteemed office at a date and time most convenient for you.'
+                            : 'to your esteemed office.'}
                         </p>
 
                         {/* Purpose Heading */}
@@ -967,27 +1136,29 @@ export function DocumentsView({
                           <p className="text-[#1A2925]">{vipPurpose}</p>
                         </div>
 
-                        {/* Proposed Schedule Table */}
+                        {/* Visit Details & Recipient Scheduling Table */}
                         <div className="print-break-avoid border border-[#0B5345]/25 rounded-lg overflow-hidden my-3">
                           <div className="bg-[#0B5345] text-[#FCF6DE] px-4 py-1.5 text-[10px] font-bold uppercase tracking-[0.16em]">
-                            Proposed Visit Schedule
+                            {vipRecipientSelectsSchedule
+                              ? 'Visit Details & Recipient Scheduling'
+                              : 'Visit Schedule'}
                           </div>
                           <table className="w-full text-xs">
                             <tbody className="divide-y divide-[#DCE3E0]">
-                              <tr className="bg-[#F9FCFA]">
+                              <tr className={vipRecipientSelectsSchedule ? 'bg-[#FFFDF2]' : 'bg-[#F9FCFA]'}>
                                 <td className="py-2 px-4 font-bold uppercase tracking-[0.08em] text-[#8A6D07] w-40">
-                                  Preferred Date
+                                  {vipRecipientSelectsSchedule ? 'Select Visit Date' : 'Visit Date'}
                                 </td>
                                 <td className="py-2 px-4 font-bold text-[#0F1E1A]">
                                   {displayVisitDate}
                                 </td>
                               </tr>
-                              <tr className="bg-white">
+                              <tr className={vipRecipientSelectsSchedule ? 'bg-[#FFFDF2]' : 'bg-white'}>
                                 <td className="py-2 px-4 font-bold uppercase tracking-[0.08em] text-[#8A6D07]">
-                                  Preferred Time
+                                  {vipRecipientSelectsSchedule ? 'Select Visit Time' : 'Visit Time'}
                                 </td>
                                 <td className="py-2 px-4 font-bold text-[#0B5345]">
-                                  {vipVisitTime || '[TO BE PROVIDED]'}
+                                  {displayVisitTime}
                                 </td>
                               </tr>
                               <tr className="bg-[#F9FCFA]">
@@ -1011,12 +1182,26 @@ export function DocumentsView({
                         </div>
 
                         <p>
-                          We would be{' '}
-                          <em className="italic font-semibold text-[#0B5345]">
-                            deeply honoured
-                          </em>{' '}
-                          by your kind consideration and look forward to confirmation of a
-                          convenient date and time from your good office.
+                          {vipRecipientSelectsSchedule ? (
+                            <>
+                              We kindly leave the selection of date and time to your esteemed office
+                              and will{' '}
+                              <em className="italic font-semibold text-[#0B5345]">
+                                gladly honour whichever slot
+                              </em>{' '}
+                              suits your schedule best. Kindly communicate your selected date and
+                              time to our Secretariat via the RSVP contact above.
+                            </>
+                          ) : (
+                            <>
+                              We would be{' '}
+                              <em className="italic font-semibold text-[#0B5345]">
+                                deeply honoured
+                              </em>{' '}
+                              by your kind consideration and look forward to confirmation from your
+                              good office.
+                            </>
+                          )}
                         </p>
 
                         <p className="italic text-[#1A2925] pt-1">
@@ -1138,7 +1323,9 @@ export function DocumentsView({
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-[#52635D] mb-1">Meeting Date</label>
+                <label className="block text-xs font-medium text-[#52635D] mb-1">
+                  Meeting Date (Optional — leave blank if recipient selects)
+                </label>
                 <input
                   type="date"
                   value={meetingDate}
@@ -1331,7 +1518,7 @@ export function DocumentsView({
                   onClick={async () => {
                     setIsExportingLetter(true);
                     setLetterActionStatus('');
-                    await downloadPrintableLetterHtml({
+                    await downloadLetterAsExcel({
                       filename: `dzpf-${template}-${recipientName || 'official'}`,
                       logoSrc: DZPF_ASSETS.logo,
                       refNumber: savedRef,
@@ -1345,10 +1532,11 @@ export function DocumentsView({
                       subject: subject || `Official ${template}`,
                       bodyText: letterBody,
                       signatories: [{ name: signatoryName, role: `${signatoryRole}, DZPF` }],
+                      sheetName: template,
                     });
                     setIsExportingLetter(false);
                     setLetterActionStatus(
-                      'Downloaded official letter with DZPF logo! Open it to print or save as PDF.'
+                      'Downloaded official document as Excel (.xlsx) with DZPF logo! Opens directly without needing a PDF reader.'
                     );
                   }}
                   className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#0B5345] text-white text-xs font-semibold rounded-lg hover:bg-[#07382F] disabled:opacity-40 cursor-pointer"
@@ -1356,9 +1544,9 @@ export function DocumentsView({
                   {isExportingLetter ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
                   ) : (
-                    <Download className="w-3.5 h-3.5" />
+                    <FileSpreadsheet className="w-3.5 h-3.5" />
                   )}
-                  Download Letter (with Logo)
+                  Download Excel (.xlsx)
                 </button>
                 <button
                   type="button"
@@ -1453,7 +1641,7 @@ export function DocumentsView({
 
             <div className="text-sm text-[#0F1E1A] whitespace-pre-wrap leading-relaxed min-h-[200px]">
               {letterBody ||
-                'Your approved official letter, invitation, or confirmation preview will appear here ready for printing or PDF export.'}
+                'Your approved official letter, invitation, or confirmation preview will appear here ready for Excel (.xlsx) export.'}
             </div>
 
             <div className="pt-6 border-t border-[#DCE3E0] text-sm">
@@ -1523,7 +1711,7 @@ export function DocumentsView({
                       <button
                         type="button"
                         onClick={() =>
-                          downloadPrintableLetterHtml({
+                          downloadLetterAsExcel({
                             filename: `${activeSaved.refNumber}-${activeSaved.title}`,
                             logoSrc: DZPF_ASSETS.logo,
                             refNumber: activeSaved.refNumber,
@@ -1534,12 +1722,13 @@ export function DocumentsView({
                             signatories: [
                               { name: activeSaved.createdBy, role: 'Authorized Signatory, DZPF' },
                             ],
+                            sheetName: activeSaved.docType,
                           })
                         }
                         className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-[#0B5345] text-white text-xs font-semibold rounded-lg hover:bg-[#07382F] cursor-pointer"
                       >
-                        <Download className="w-3.5 h-3.5" />
-                        Download (with Logo)
+                        <FileSpreadsheet className="w-3.5 h-3.5" />
+                        Download Excel (.xlsx)
                       </button>
                       <button
                         type="button"
@@ -1557,7 +1746,7 @@ export function DocumentsView({
                 </div>
               ) : (
                 <div className="text-sm text-[#52635D] py-12 text-center">
-                  Select a saved invitation or letter to preview, download with logo, or copy.
+                  Select a saved invitation or letter to preview, download as Excel (.xlsx), or copy.
                 </div>
               )}
             </div>
@@ -1678,15 +1867,39 @@ export function DocumentsView({
             </div>
           </div>
 
-          <div className="print-surface lg:col-span-2 bg-white border border-[#DCE3E0] rounded-xl p-6">
+            <div className="print-surface lg:col-span-2 bg-white border border-[#DCE3E0] rounded-xl p-6">
             {selectedDoc && selectedDoc.docType === 'Minutes' ? (
               <div className="space-y-4">
-                <div className="border-b border-[#DCE3E0] pb-3">
-                  <div className="text-xs font-mono text-[#0B5345]">{selectedDoc.refNumber}</div>
-                  <h3 className="text-lg font-bold text-[#0F1E1A] mt-1">{selectedDoc.title}</h3>
-                  <div className="text-xs text-[#52635D] mt-1">
-                    Recorded by {selectedDoc.createdBy} · {selectedDoc.createdAt}
+                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#DCE3E0] pb-3">
+                  <div>
+                    <div className="text-xs font-mono text-[#0B5345]">{selectedDoc.refNumber}</div>
+                    <h3 className="text-lg font-bold text-[#0F1E1A] mt-1">{selectedDoc.title}</h3>
+                    <div className="text-xs text-[#52635D] mt-1">
+                      Recorded by {selectedDoc.createdBy} · {selectedDoc.createdAt}
+                    </div>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      downloadLetterAsExcel({
+                        filename: `${selectedDoc.refNumber}-${selectedDoc.title}`,
+                        logoSrc: DZPF_ASSETS.logo,
+                        refNumber: selectedDoc.refNumber,
+                        dateLabel: selectedDoc.createdAt,
+                        recipientName: 'DZPF Executive & General Assembly',
+                        subject: selectedDoc.title,
+                        bodyText: selectedDoc.body,
+                        signatories: [
+                          { name: selectedDoc.createdBy, role: 'Secretary General, DZPF' },
+                        ],
+                        sheetName: 'Meeting Minutes',
+                      })
+                    }
+                    className="no-print inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#0B5345] text-white text-xs font-semibold rounded-lg hover:bg-[#07382F] cursor-pointer"
+                  >
+                    <FileSpreadsheet className="w-3.5 h-3.5" />
+                    Excel (.xlsx)
+                  </button>
                 </div>
                 <div className="text-sm whitespace-pre-wrap leading-relaxed text-[#0F1E1A]">
                   {selectedDoc.body}
@@ -1694,7 +1907,7 @@ export function DocumentsView({
               </div>
             ) : (
               <div className="text-sm text-[#52635D] py-12 text-center">
-                Select meeting minutes on the left to inspect or print.
+                Select meeting minutes on the left to inspect or download as Excel (.xlsx).
               </div>
             )}
           </div>
@@ -1705,7 +1918,7 @@ export function DocumentsView({
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {certDocs.map((c) => (
             <div key={c.id} className="print-surface bg-white border border-[#DCE3E0] rounded-xl p-6 space-y-3">
-              <div className="flex items-start justify-between">
+              <div className="flex items-start justify-between gap-2">
                 <div>
                   <div className="text-xs font-mono text-[#0B5345]">{c.refNumber}</div>
                   <h3 className="text-base font-bold text-[#0F1E1A] mt-1">{c.title}</h3>
@@ -1715,8 +1928,30 @@ export function DocumentsView({
               <p className="text-xs text-[#0F1E1A] whitespace-pre-wrap leading-relaxed bg-[#F9FBFA] border border-[#DCE3E0] rounded-lg p-3.5">
                 {c.body}
               </p>
-              <div className="text-[11px] text-[#52635D]">
-                Custodian: {c.createdBy} · Filed {c.createdAt}
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <div className="text-[11px] text-[#52635D]">
+                  Custodian: {c.createdBy} · Filed {c.createdAt}
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    downloadLetterAsExcel({
+                      filename: `${c.refNumber}-${c.title}`,
+                      logoSrc: DZPF_ASSETS.logo,
+                      refNumber: c.refNumber,
+                      dateLabel: c.createdAt,
+                      recipientName: 'To Whom It May Concern',
+                      subject: c.title,
+                      bodyText: c.body,
+                      signatories: [{ name: c.createdBy, role: 'Custodian, DZPF' }],
+                      sheetName: 'Certificate',
+                    })
+                  }
+                  className="no-print inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#0B5345] text-white text-xs font-semibold rounded-lg hover:bg-[#07382F] cursor-pointer"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5" />
+                  Download Excel (.xlsx)
+                </button>
               </div>
             </div>
           ))}

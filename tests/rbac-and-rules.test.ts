@@ -243,6 +243,7 @@ test('masks member bank account numbers and enforces strict member isolation', (
   assert.equal(canPerformAction(memberSession, 'manage_settings'), false);
   assert.equal(canPerformAction(memberSession, 'view_audit_logs'), false);
   assert.equal(canPerformAction(memberSession, 'manage_members'), false);
+  assert.equal(canPerformAction(memberSession, 'manage_documents'), false);
 });
 
 test('loads all 28 named DZPF members with exact ranks (blank when unranked) and updates Ward Secretary to Mustafa Sulaiman', () => {
@@ -264,3 +265,52 @@ test('loads all 28 named DZPF members with exact ranks (blank when unranked) and
   assert.equal(last.roleTitle, '');
 });
 
+test('generates a valid .xlsx Excel workbook with recipient-selected date & time cells', async () => {
+  const { buildLetterExcelBlob, buildLetterExcelRows } = await import('../src/lib/letterExport.ts');
+  const payload = {
+    filename: 'dzpf-vip-invitation-test',
+    logoSrc: '',
+    refNumber: 'DZPF/HQ/SEC/2026/0009',
+    dateLabel: '26 December 2026',
+    recipientName: 'Honourable Member',
+    recipientAddress: 'Katsina State House of Assembly',
+    subject: 'Courtesy Visit Request — DZPF',
+    bodyText: 'Honourable Member,\n\nPlease select a date and time most convenient for you.',
+    scheduleTitle: 'Visit Details & Recipient Scheduling',
+    scheduleRows: [
+      {
+        label: 'Select Visit Date',
+        value: 'At your convenience (Please select: ____ / ____ / 202__)',
+        editableHint: true,
+      },
+      {
+        label: 'Select Visit Time',
+        value: 'At your convenience (Please select: ____ : ____ AM/PM)',
+        editableHint: true,
+      },
+    ],
+    signatories: [
+      { name: 'Ismail Yahaya', role: 'Coordinator, DZPF' },
+      { name: 'Babangida Aliyu', role: 'Secretary General, DZPF' },
+    ],
+    sheetName: 'VIP Invitation',
+  };
+
+  const rows = buildLetterExcelRows(payload);
+  const flatText = rows
+    .flat()
+    .map((cell) => (cell && typeof cell === 'object' && 'value' in cell ? String(cell.value ?? '') : ''))
+    .join('\n');
+
+  assert.ok(flatText.includes('DAURA ZONE PROGRESSIVE FORUM (DZPF)'));
+  assert.ok(flatText.includes('SELECT VISIT DATE'));
+  assert.ok(flatText.includes('At your convenience (Please select: ____ / ____ / 202__)'));
+  assert.ok(flatText.includes('ISMAIL YAHAYA'));
+  assert.ok(flatText.includes('BABANGIDA ALIYU'));
+
+  const blob = await buildLetterExcelBlob(payload);
+  assert.ok(blob.size > 1000, 'Generated .xlsx blob should be non-empty');
+  const headerBytes = new Uint8Array(await blob.slice(0, 2).arrayBuffer());
+  assert.equal(headerBytes[0], 0x50); // 'P'
+  assert.equal(headerBytes[1], 0x4b); // 'K' (ZIP/XLSX signature)
+});

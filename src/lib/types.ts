@@ -75,6 +75,24 @@ export type VipRecipientType =
   | 'Traditional Ruler / Emir'
   | 'Other';
 
+export type SpeechAudienceType =
+  | 'State House of Assembly'
+  | 'Federal House of Representatives'
+  | 'Senator (Senate)'
+  | 'Vice Chancellor (VC)'
+  | 'LGA Chairman'
+  | 'Commissioner'
+  | 'Traditional Ruler / Emir'
+  | 'Other';
+
+export type SpeechTone =
+  | 'Statesmanlike & Diplomatic'
+  | 'Persuasive Policy & Constituency Advocacy'
+  | 'Grassroots Mobilization & Progressive Unity'
+  | 'Institutional & Academic Partnership';
+
+export type SpeechDuration = 'short' | 'standard' | 'keynote';
+
 export interface MemberRecord {
   id: string;
   memberId: string;
@@ -265,6 +283,7 @@ export type AppSection =
   | 'finance'
   | 'documents'
   | 'invitations'
+  | 'ai_speech'
   | 'events'
   | 'notices'
   | 'security'

@@ -144,7 +144,12 @@ STRICT GROUNDING RULES:
     `Recipient Name: ${recipientName || '[TO BE PROVIDED]'}`,
     `Recipient Address: ${recipientAddress || '[TO BE PROVIDED]'}`,
     `Subject: ${subject || '[TO BE PROVIDED]'}`,
-    `Meeting/Event Date: ${meetingDate || 'Not specified'}`,
+    `Meeting/Event Date: ${
+      meetingDate ||
+      (template === 'Invitation'
+        ? 'Not pre-selected — politely invite the recipient to select their own convenient date and time'
+        : 'Not specified')
+    }`,
     `Venue: ${venue || 'Not specified'}`,
     `Provided Key Points / Message:\n${keyPoints || '[None provided]'}`,
     `Signatory Name: ${signatoryName || '[TO BE PROVIDED]'}`,
@@ -292,6 +297,202 @@ STRICT RULES:
     const message = err instanceof Error ? err.message : 'Unable to rewrite text right now.';
     console.error('Rewrite letter error:', message);
     res.status(500).json({ error: `Rewrite failed: ${message}` });
+  }
+});
+
+/**
+ * POST /api/generate-speech
+ * Senior Nigerian Political & Diplomatic Speechwriter powered by Gemini (`gemini-helium`).
+ * Crafts statesmanlike speeches for State/Federal Reps, Senators, Vice Chancellors,
+ * LGA Chairmen, Commissioners, Traditional Rulers, and Stakeholders in both English and Hausa.
+ */
+app.post('/api/generate-speech', checkRateLimit, async (req: Request, res: Response) => {
+  if (!process.env.GEMINI_API_KEY) {
+    res.status(503).json({
+      error: 'GEMINI_API_KEY is not configured on the server. Add it in Settings > Secrets.',
+    });
+    return;
+  }
+
+  const mode =
+    req.body?.mode === 'refine' || req.body?.mode === 'translate_hausa'
+      ? req.body.mode
+      : 'generate';
+  const audienceType = sanitizeField(req.body?.audienceType, 90) || 'State House of Assembly';
+  const recipientName = sanitizeField(req.body?.recipientName, 140);
+  const recipientTitle = sanitizeField(req.body?.recipientTitle, 140);
+  const occasion = sanitizeField(req.body?.occasion, 180) || 'Official Courtesy Visit & Policy Engagement';
+  const lgaFocus = sanitizeField(req.body?.lgaFocus, 160) || 'Daura Zone (12 LGAs of Katsina North)';
+  const tone = sanitizeField(req.body?.tone, 100) || 'Statesmanlike & Diplomatic';
+  const duration =
+    req.body?.duration === 'short' || req.body?.duration === 'keynote' ? req.body.duration : 'standard';
+  const speakerName = sanitizeField(req.body?.speakerName, 120) || 'Ismail Yahaya';
+  const speakerRole = sanitizeField(req.body?.speakerRole, 120) || 'Coordinator, DZPF';
+  const keyPoints = sanitizeField(req.body?.keyPoints, 2000);
+  const primaryLanguage = req.body?.primaryLanguage === 'ha' ? 'ha' : 'en';
+  const generateHausa = req.body?.generateHausa !== false;
+  const existingSpeech = sanitizeField(req.body?.existingSpeech, 8000);
+  const refineInstruction = sanitizeField(req.body?.refineInstruction, 300);
+
+  if (mode === 'generate' && !keyPoints && !occasion) {
+    res.status(400).json({
+      error: 'Please provide the speech occasion or key talking points first.',
+    });
+    return;
+  }
+
+  if ((mode === 'refine' || mode === 'translate_hausa') && !existingSpeech) {
+    res.status(400).json({
+      error: 'There is no speech text yet to refine or translate.',
+    });
+    return;
+  }
+
+  const lengthGuidance =
+    duration === 'short'
+      ? 'approx. 180-240 words (~1.5-2 min read)'
+      : duration === 'keynote'
+        ? 'approx. 450-580 words (~4-5 min read)'
+        : 'approx. 280-380 words (~2.5-3.5 min read)';
+
+  const systemInstruction = `You are a Chief Political Strategist, Public Policy Advisor, and Senior Speechwriter for Daura Zone Progressive Forum (DZPF), Katsina North Senatorial District, Katsina State, Nigeria.
+You craft dignified, eloquent, persuasive, and protocol-accurate political and civic speeches delivered by DZPF leaders to:
+- Members of the State House of Assembly (State Reps)
+- Members of the Federal House of Representatives (Federal Reps)
+- Senators of the Federal Republic of Nigeria (Senate)
+- University Vice Chancellors (VCs) & Academic Leaders
+- Local Government Chairmen & Vice Chairmen (LGA Chairman / VC)
+- Honourable State Commissioners
+- Traditional Rulers / Emirs / District Heads
+- Other Community & Government Stakeholders
+
+SPEECHCRAFT & POLITICAL PROTOCOL RULES:
+1. Open with impeccable Nigerian & Katsina State order of protocol tailored to "${audienceType}" (e.g., Right Honourable / Honourable Member, Distinguished Senator, Professor / Vice Chancellor, Executive Chairman, Honourable Commissioner, Your Royal Highness / Mai Martaba, Executive Committee members of DZPF, ladies and gentlemen).
+2. Balance civic statesmanship, progressive political persuasion, constructive partnership, and measurable grassroots priorities across Katsina North (12 LGAs: Daura, Baure, Zango, Mai'adua, Sandamu, Mashi, Mani, Dutsi, Ingawa, Kusada, Kankia, Bindawa — highlighting Yandoma Ward / Ingawa LGA and zonal unity where relevant).
+3. Structure every speech cleanly for reading: Protocol Salutation, Warm Opening & Purpose, Core Policy / Community Message, Partnership Call to Action, and Gracious Closing & Blessings.
+4. STRICT FACT GROUNDING: Never invent unprovided statistics, financial figures, contract sums, dates, or false political endorsements. Keep provided names/titles exact, and use [TO BE PROVIDED] if a critical custom detail is missing.
+5. Do NOT use markdown syntax (**bold**, # headers, bullet asterisks) inside the speech text — write clean, natural paragraphs ready to read.
+6. HAUSA QUALITY: When producing "hausaSpeech", write authentic, dignified, idiomatic Northern Nigerian formal Hausa suitable for Katsina/Daura public speaking ("Mai Girma Dan Majalisar Jiha / Tarayya", "Mai Girma Sanata", "Mai Girma Shugaban Karamar Hukuma", "Mai Girma Kwamishina", "Farfesa / Shugaban Jami'a", "Mai Martaba Sarkin..."). Set "hausaAvailable": true whenever a complete Hausa speech is provided.`;
+
+  let userPrompt = '';
+  if (mode === 'translate_hausa') {
+    userPrompt = `Task: Preserve the English speech below (tidying grammar only if needed) AND deliver a complete, natural, dignified formal Hausa version suitable for reading in Daura Zone / Katsina State.
+Target Audience: ${audienceType} (${recipientName || 'Official Dignitary'}, ${recipientTitle || audienceType})
+Speaker: ${speakerName} (${speakerRole})
+
+Speech to translate/adapt into Hausa:
+${existingSpeech}`;
+  } else if (mode === 'refine') {
+    userPrompt = `Task: Refine the existing speech according to this instruction: "${refineInstruction || 'Elevate political statesmanship, clarity, and diplomatic impact'}".
+Target Audience: ${audienceType} (${recipientName || 'Official Dignitary'})
+Language currently displayed: ${primaryLanguage === 'ha' ? 'Hausa' : 'English'}
+Also provide/update the Hausa version (${generateHausa ? 'required' : 'optional'}).
+Target length: ${lengthGuidance}.
+
+Existing Speech:
+${existingSpeech}`;
+  } else {
+    userPrompt = `Task: Write a powerful, statesmanlike political & civic speech for live delivery.
+Audience Category: ${audienceType}
+Recipient Name: ${recipientName || '[Dignitary Name]'}
+Recipient Official Title / Office: ${recipientTitle || audienceType}
+Occasion / Forum: ${occasion}
+Zone / LGA Focus: ${lgaFocus}
+Tone & Political Style: ${tone}
+Target Length: ${lengthGuidance}
+Speaker: ${speakerName} (${speakerRole})
+Primary Requested Language: ${primaryLanguage === 'ha' ? 'Hausa' : 'English'}
+Include Bilingual Hausa Version: ${generateHausa || primaryLanguage === 'ha' ? 'YES — provide complete, eloquent speeches in both English and Hausa' : 'Optional — leave hausaSpeech empty and hausaAvailable false if omitted'}
+
+Key Talking Points / Priorities Provided by Admin:
+${keyPoints || 'Express solidarity, highlight Katsina North grassroots development priorities (education, youth empowerment, agriculture, rural infrastructure), and propose structured collaboration between the dignitary office and DZPF.'}`;
+  }
+
+  try {
+    const interaction = await withTimeout(
+      geminiClient.interactions.create({
+        model: 'gemini-3.5-flash-lite',
+        input: userPrompt,
+        system_instruction: systemInstruction,
+        generation_config: {
+          thinking_level: 'minimal',
+        },
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              titleEn: { type: 'string' },
+              titleHa: { type: 'string' },
+              englishSpeech: { type: 'string' },
+              hausaSpeech: { type: 'string' },
+              hausaAvailable: { type: 'boolean' },
+              protocolNotes: {
+                type: 'array',
+                items: { type: 'string' },
+              },
+            },
+            required: [
+              'titleEn',
+              'titleHa',
+              'englishSpeech',
+              'hausaSpeech',
+              'hausaAvailable',
+              'protocolNotes',
+            ],
+          },
+        },
+        store: false,
+      }),
+      35_000,
+      'AI Speech Generator'
+    );
+
+    const raw = (interaction.output_text || '').trim();
+    if (!raw) {
+      res.status(502).json({ error: 'Speechwriter AI returned an empty response. Please try again.' });
+      return;
+    }
+
+    let parsed: {
+      titleEn?: string;
+      titleHa?: string;
+      englishSpeech?: string;
+      hausaSpeech?: string;
+      hausaAvailable?: boolean;
+      protocolNotes?: string[];
+    };
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      res.status(502).json({ error: 'Could not parse AI speech output. Please try again.' });
+      return;
+    }
+
+    const englishSpeech = (parsed.englishSpeech || '').trim();
+    const hausaSpeech = (parsed.hausaSpeech || '').trim();
+    const hausaAvailable = Boolean(parsed.hausaAvailable && hausaSpeech.length > 0);
+
+    if (!englishSpeech && !hausaSpeech) {
+      res.status(502).json({ error: 'AI returned blank speech text. Please try again.' });
+      return;
+    }
+
+    res.json({
+      titleEn: (parsed.titleEn || occasion).trim(),
+      titleHa: (parsed.titleHa || 'Jawabin Hukuma na DZPF').trim(),
+      englishSpeech,
+      hausaSpeech,
+      hausaAvailable,
+      protocolNotes: Array.isArray(parsed.protocolNotes)
+        ? parsed.protocolNotes.slice(0, 4).map((s) => String(s))
+        : [],
+    });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Unable to generate speech right now.';
+    console.error('Generate speech error:', message);
+    res.status(500).json({ error: `Speech generation failed: ${message}` });
   }
 });
 

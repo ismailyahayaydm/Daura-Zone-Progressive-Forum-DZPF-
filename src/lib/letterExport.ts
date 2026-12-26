@@ -1,8 +1,12 @@
+import writeXlsxFile from 'write-excel-file/universal-single-thread';
+import type { Image, Row } from 'write-excel-file/universal-single-thread';
+
 /**
- * Self-contained printable A4 letterhead exporter for DZPF official documents.
- * Works inside mobile WebViews/iframes where window.print() is often blocked.
- * Embeds the DZPF logo as a base64 data URL when reachable so the exported file
- * looks complete offline and prints cleanly to PDF from any browser.
+ * Self-contained official document & invitation exporters for DZPF.
+ * Primary export: genuine `.xlsx` Excel workbook (works 100% offline in
+ * Microsoft Excel, Google Sheets, and WPS Office on Android/iOS/Desktop without
+ * requiring a PDF reader).
+ * Secondary export: printable A4 HTML letterhead with embedded base64 logo.
  */
 
 function escapeHtml(raw: string): string {
@@ -47,6 +51,39 @@ async function resolveLogoDataUrl(logoSrc: string): Promise<string> {
   }
 }
 
+async function resolveLogoExcelImage(logoSrc: string): Promise<Image | undefined> {
+  if (typeof fetch !== 'function') return undefined;
+  const safeSrc = sanitizeImageUrl(logoSrc);
+  if (!safeSrc) return undefined;
+  try {
+    const res = await fetch(safeSrc, { mode: 'cors' });
+    if (!res.ok) return undefined;
+    const blob = await res.blob();
+    const mime =
+      blob.type === 'image/png' || blob.type === 'image/jpeg'
+        ? blob.type
+        : /\.png($|\?)/i.test(safeSrc)
+          ? 'image/png'
+          : 'image/jpeg';
+    const content = await blob.arrayBuffer();
+    if (!content || content.byteLength === 0) return undefined;
+    return {
+      content,
+      contentType: mime,
+      width: 66,
+      height: 66,
+      dpi: 96,
+      anchor: { row: 1, column: 1 },
+      offsetX: 14,
+      offsetY: 6,
+      title: 'DZPF Official Seal',
+      description: 'Daura Zone Progressive Forum Logo',
+    };
+  } catch {
+    return undefined;
+  }
+}
+
 export interface PrintableLetterPayload {
   filename: string;
   logoSrc: string;
@@ -57,17 +94,444 @@ export interface PrintableLetterPayload {
   subject: string;
   /** Plain text body (escaped & line-break preserved). */
   bodyText: string;
+  /** Optional schedule section heading (e.g., "Visit Details & Recipient Scheduling"). */
+  scheduleTitle?: string;
   /** Optional schedule rows shown in a crisp green/gold table (for VIP visit invitations). */
-  scheduleRows?: { label: string; value: string }[];
+  scheduleRows?: { label: string; value: string; editableHint?: boolean }[];
   signatories: { name: string; role: string }[];
+  /** Optional custom worksheet name (max 31 chars, Excel rules enforced). */
+  sheetName?: string;
 }
 
 export function sanitizeFilename(name: string): string {
-  return name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 60) || 'dzpf-letter';
+  return (
+    name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 60) || 'dzpf-letter'
+  );
+}
+
+function sanitizeSheetName(name?: string): string {
+  const cleaned = (name || 'DZPF Document')
+    .replace(/[\\/?*[\]:]/g, ' ')
+    .trim()
+    .slice(0, 31);
+  return cleaned || 'DZPF Document';
+}
+
+function estimateWrappedRowHeight(text: string, charsPerLine = 82): number {
+  const lines = text
+    .split('\n')
+    .reduce((sum, line) => sum + Math.max(1, Math.ceil(line.length / charsPerLine)), 0);
+  return Math.max(22, lines * 16 + 10);
+}
+
+export function buildLetterExcelRows(payload: PrintableLetterPayload): Row[] {
+  const rows: Row[] = [
+    // Row 1: DZPF Header Banner (Logo anchored in Col A, Title spans Col B–D)
+    [
+      {
+        value: '',
+        backgroundColor: '#0B5345',
+        bottomBorderColor: '#D4AC0D',
+        bottomBorderStyle: 'thick',
+        height: 60,
+      },
+      {
+        value:
+          'DAURA ZONE PROGRESSIVE FORUM (DZPF)\n"Unity, Progress & Sustainable Grassroots Development"\nYandoma Ward, Ingawa LGA · Katsina North Senatorial District\nTEL: 08034415491  |  EMAIL: ismailyahaya4real@gmail.com',
+        type: String,
+        columnSpan: 3,
+        backgroundColor: '#0B5345',
+        textColor: '#FFFFFF',
+        fontWeight: 'bold',
+        fontSize: 11,
+        align: 'left',
+        alignVertical: 'center',
+        wrap: true,
+        height: 60,
+        bottomBorderColor: '#D4AC0D',
+        bottomBorderStyle: 'thick',
+      },
+      null,
+      null,
+    ],
+    // Row 2: Ref & Date Bar
+    [
+      {
+        value: 'OUR REF:',
+        type: String,
+        backgroundColor: '#F2F7F5',
+        textColor: '#8A6D07',
+        fontWeight: 'bold',
+        fontSize: 10,
+        alignVertical: 'center',
+        height: 22,
+        bottomBorderColor: '#D4DFD9',
+        bottomBorderStyle: 'thin',
+      },
+      {
+        value: payload.refNumber,
+        type: String,
+        backgroundColor: '#F2F7F5',
+        textColor: '#0F1E1A',
+        fontWeight: 'bold',
+        fontSize: 10,
+        alignVertical: 'center',
+        bottomBorderColor: '#D4DFD9',
+        bottomBorderStyle: 'thin',
+      },
+      {
+        value: 'DATE ISSUED:',
+        type: String,
+        backgroundColor: '#F2F7F5',
+        textColor: '#0B5345',
+        fontWeight: 'bold',
+        fontSize: 10,
+        alignVertical: 'center',
+        bottomBorderColor: '#D4DFD9',
+        bottomBorderStyle: 'thin',
+      },
+      {
+        value: payload.dateLabel,
+        type: String,
+        backgroundColor: '#F2F7F5',
+        textColor: '#0F1E1A',
+        fontStyle: 'italic',
+        fontWeight: 'bold',
+        fontSize: 10,
+        alignVertical: 'center',
+        bottomBorderColor: '#D4DFD9',
+        bottomBorderStyle: 'thin',
+      },
+    ],
+    // Spacer
+    [{ value: '', height: 8 }],
+    // Recipient
+    [
+      {
+        value: 'TO:',
+        type: String,
+        textColor: '#8A6D07',
+        fontWeight: 'bold',
+        fontSize: 10,
+        alignVertical: 'center',
+        height: 22,
+      },
+      {
+        value: payload.recipientName,
+        type: String,
+        columnSpan: 3,
+        textColor: '#0B5345',
+        fontWeight: 'bold',
+        fontSize: 12,
+        alignVertical: 'center',
+        wrap: true,
+      },
+      null,
+      null,
+    ],
+  ];
+
+  if (payload.recipientAddress) {
+    rows.push([
+      {
+        value: 'OFFICE / ADDRESS:',
+        type: String,
+        textColor: '#52635D',
+        fontWeight: 'bold',
+        fontSize: 10,
+        alignVertical: 'center',
+        height: 22,
+      },
+      {
+        value: payload.recipientAddress,
+        type: String,
+        columnSpan: 3,
+        textColor: '#3C504A',
+        fontStyle: 'italic',
+        fontSize: 10,
+        alignVertical: 'center',
+        wrap: true,
+        height: estimateWrappedRowHeight(payload.recipientAddress, 62),
+      },
+      null,
+      null,
+    ]);
+  }
+
+  // Subject bar
+  rows.push([
+    {
+      value: 'SUBJECT:',
+      type: String,
+      backgroundColor: '#F6FAF8',
+      textColor: '#8A6D07',
+      fontWeight: 'bold',
+      fontSize: 10,
+      alignVertical: 'center',
+      topBorderColor: '#0B5345',
+      topBorderStyle: 'thin',
+      bottomBorderColor: '#D4AC0D',
+      bottomBorderStyle: 'medium',
+      height: 26,
+    },
+    {
+      value: payload.subject.toUpperCase(),
+      type: String,
+      columnSpan: 3,
+      backgroundColor: '#F6FAF8',
+      textColor: '#0B5345',
+      fontWeight: 'bold',
+      fontSize: 11,
+      alignVertical: 'center',
+      wrap: true,
+      topBorderColor: '#0B5345',
+      topBorderStyle: 'thin',
+      bottomBorderColor: '#D4AC0D',
+      bottomBorderStyle: 'medium',
+      height: Math.max(26, estimateWrappedRowHeight(payload.subject, 62)),
+    },
+    null,
+    null,
+  ]);
+
+  rows.push([{ value: '', height: 10 }]);
+
+  // Body paragraphs (each paragraph wrapped cleanly across 4 columns)
+  const paragraphs = payload.bodyText
+    .split(/\n{2,}/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  for (const para of paragraphs.length > 0 ? paragraphs : [payload.bodyText]) {
+    rows.push([
+      {
+        value: para,
+        type: String,
+        columnSpan: 4,
+        textColor: '#1A2925',
+        fontSize: 11,
+        align: 'left',
+        alignVertical: 'top',
+        wrap: true,
+        height: estimateWrappedRowHeight(para, 86),
+      },
+      null,
+      null,
+      null,
+    ]);
+  }
+
+  // Schedule table (VIP invitations / event schedules)
+  if (payload.scheduleRows && payload.scheduleRows.length > 0) {
+    rows.push([{ value: '', height: 10 }]);
+    rows.push([
+      {
+        value: (payload.scheduleTitle || 'VISIT DETAILS & SCHEDULING').toUpperCase(),
+        type: String,
+        columnSpan: 4,
+        backgroundColor: '#0B5345',
+        textColor: '#FCF6DE',
+        fontWeight: 'bold',
+        fontSize: 10,
+        align: 'left',
+        alignVertical: 'center',
+        height: 24,
+      },
+      null,
+      null,
+      null,
+    ]);
+
+    payload.scheduleRows.forEach((item, idx) => {
+      const rowBg = item.editableHint ? '#FFFDF2' : idx % 2 === 0 ? '#F9FCFA' : '#FFFFFF';
+      rows.push([
+        {
+          value: item.label.toUpperCase(),
+          type: String,
+          backgroundColor: rowBg,
+          textColor: '#8A6D07',
+          fontWeight: 'bold',
+          fontSize: 10,
+          alignVertical: 'center',
+          wrap: true,
+          borderColor: '#DCE3E0',
+          borderStyle: 'thin',
+          height: 24,
+        },
+        {
+          value: item.value,
+          type: String,
+          columnSpan: 3,
+          backgroundColor: rowBg,
+          textColor: item.editableHint ? '#0B5345' : '#0F1E1A',
+          fontWeight: 'bold',
+          fontSize: 10,
+          alignVertical: 'center',
+          wrap: true,
+          borderColor: '#DCE3E0',
+          borderStyle: 'thin',
+          height: Math.max(24, estimateWrappedRowHeight(item.value, 62)),
+        },
+        null,
+        null,
+      ]);
+    });
+  }
+
+  // Signatories
+  if (payload.signatories.length > 0) {
+    rows.push([{ value: '', height: 12 }]);
+    rows.push([
+      {
+        value: 'Yours Faithfully, FOR: DAURA ZONE PROGRESSIVE FORUM (DZPF)',
+        type: String,
+        columnSpan: 4,
+        textColor: '#0B5345',
+        fontWeight: 'bold',
+        fontSize: 10,
+        height: 22,
+      },
+      null,
+      null,
+      null,
+    ]);
+
+    for (let i = 0; i < payload.signatories.length; i += 2) {
+      const left = payload.signatories[i];
+      const right = payload.signatories[i + 1];
+
+      rows.push([
+        {
+          value: '____________________________',
+          type: String,
+          columnSpan: 2,
+          textColor: '#0B5345',
+          height: 26,
+          alignVertical: 'bottom',
+        },
+        null,
+        right
+          ? {
+              value: '____________________________',
+              type: String,
+              columnSpan: 2,
+              textColor: '#0B5345',
+              height: 26,
+              alignVertical: 'bottom',
+            }
+          : null,
+        null,
+      ]);
+
+      rows.push([
+        {
+          value: left.name.toUpperCase(),
+          type: String,
+          columnSpan: 2,
+          textColor: '#0B5345',
+          fontWeight: 'bold',
+          fontSize: 11,
+          height: 18,
+        },
+        null,
+        right
+          ? {
+              value: right.name.toUpperCase(),
+              type: String,
+              columnSpan: 2,
+              textColor: '#0B5345',
+              fontWeight: 'bold',
+              fontSize: 11,
+              height: 18,
+            }
+          : null,
+        null,
+      ]);
+
+      rows.push([
+        {
+          value: left.role,
+          type: String,
+          columnSpan: 2,
+          textColor: '#52635D',
+          fontStyle: 'italic',
+          fontSize: 10,
+          height: 18,
+        },
+        null,
+        right
+          ? {
+              value: right.role,
+              type: String,
+              columnSpan: 2,
+              textColor: '#52635D',
+              fontStyle: 'italic',
+              fontSize: 10,
+              height: 18,
+            }
+          : null,
+        null,
+      ]);
+    }
+  }
+
+  // Footer Band
+  rows.push([{ value: '', height: 10 }]);
+  rows.push([
+    {
+      value:
+        'Daura Zone · 12 Local Government Areas of Katsina North Senatorial District\nDaura · Baure · Zango · Mai\'adua · Sandamu · Mashi · Mani · Dutsi · Ingawa · Kusada · Kankia · Bindawa',
+      type: String,
+      columnSpan: 4,
+      backgroundColor: '#0B5345',
+      textColor: '#FCF6DE',
+      fontWeight: 'bold',
+      fontSize: 9,
+      align: 'center',
+      alignVertical: 'center',
+      wrap: true,
+      topBorderColor: '#D4AC0D',
+      topBorderStyle: 'thick',
+      height: 32,
+    },
+    null,
+    null,
+    null,
+  ]);
+
+  return rows;
+}
+
+export async function buildLetterExcelBlob(
+  payload: PrintableLetterPayload
+): Promise<Blob> {
+  const rows = buildLetterExcelRows(payload);
+  const logoImage = await resolveLogoExcelImage(payload.logoSrc);
+  const result = await writeXlsxFile(rows, {
+    sheet: sanitizeSheetName(payload.sheetName || payload.refNumber),
+    showGridLines: true,
+    columns: [{ width: 22 }, { width: 32 }, { width: 22 }, { width: 32 }],
+    ...(logoImage ? { images: [logoImage] } : {}),
+  });
+  return result.toBlob();
+}
+
+export async function downloadLetterAsExcel(
+  payload: PrintableLetterPayload
+): Promise<void> {
+  const blob = await buildLetterExcelBlob(payload);
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `${sanitizeFilename(payload.filename)}.xlsx`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1200);
 }
 
 export async function downloadPrintableLetterHtml(
@@ -82,12 +546,15 @@ export async function downloadPrintableLetterHtml(
     : '';
   const safeSubject = escapeHtml(payload.subject);
   const safeBody = escapeHtml(payload.bodyText);
+  const safeScheduleTitle = escapeHtml(
+    payload.scheduleTitle || 'Visit Details & Scheduling'
+  );
 
   const scheduleHtml =
     payload.scheduleRows && payload.scheduleRows.length > 0
       ? `
       <div class="schedule">
-        <div class="schedule-head">Proposed Visit Schedule</div>
+        <div class="schedule-head">${safeScheduleTitle}</div>
         <table>
           <tbody>
             ${payload.scheduleRows
@@ -177,8 +644,8 @@ export async function downloadPrintableLetterHtml(
 </head>
 <body>
   <div class="toolbar">
-    <span><strong>DZPF Official Letter</strong> · Open this file anytime or tap Print to save as PDF.</span>
-    <button type="button" onclick="window.print()">Print / Save as PDF</button>
+    <span><strong>DZPF Official Letter</strong> · Open this file anytime or tap Print.</span>
+    <button type="button" onclick="window.print()">Print / Save</button>
   </div>
   <div class="sheet">
     <img class="watermark" src="${logoUrl}" alt="" />
