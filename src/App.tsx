@@ -1,0 +1,1496 @@
+import { useEffect, useMemo, useState } from 'react';
+import { onAuthStateChanged } from 'firebase/auth';
+import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
+import {
+  LayoutDashboard,
+  Users,
+  GitBranch,
+  Wallet,
+  FileText,
+  Calendar,
+  Bell,
+  ShieldCheck,
+  BookOpen,
+  Settings,
+  Menu,
+  X,
+  Globe,
+  UserPlus,
+  CreditCard,
+  Plus,
+  Megaphone,
+  LogIn,
+  LogOut,
+  Landmark,
+  Lock,
+  Home,
+  Shield,
+  User,
+  MessageCircle,
+  ExternalLink,
+} from 'lucide-react';
+import {
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  Tooltip,
+  CartesianGrid,
+  PieChart,
+  Pie,
+  Cell,
+} from 'recharts';
+import {
+  auth,
+  db,
+  signInWithGoogle,
+  signOutUser,
+  testFirestoreConnection,
+  handleFirestoreError,
+  OperationType,
+} from './lib/firebase.ts';
+import type {
+  AdminAccount,
+  AppSection,
+  AuditLogEntry,
+  BankAccountMasked,
+  ComplaintRecord,
+  EventRecord,
+  FinanceApprovalRequest,
+  FinanceRecord,
+  Language,
+  LeaderRecord,
+  LgaName,
+  MemberBankDetails,
+  MemberRecord,
+  NoticeRecord,
+  PrivacyRequestRecord,
+  RoleSession,
+  UserRole,
+  VaultDocument,
+} from './lib/types.ts';
+import {
+  DAURA_LGAS,
+  ROLE_LABELS,
+  canPerformAction,
+  filterMembersByRoleScope,
+  formatNgn,
+  isAdminRole,
+  validateDualApproval,
+} from './lib/dzpfUtils.ts';
+import { t } from './lib/i18n.ts';
+import {
+  DZPF_ASSETS,
+  DZPF_SOCIAL_LINKS,
+  INITIAL_ADMIN_ACCOUNTS,
+  INITIAL_APPROVAL_REQUESTS,
+  INITIAL_AUDIT_LOGS,
+  INITIAL_BANK_ACCOUNT,
+  INITIAL_COMPLAINTS,
+  INITIAL_DOCUMENTS,
+  INITIAL_EVENTS,
+  INITIAL_FINANCE,
+  INITIAL_LEADERS,
+  INITIAL_MEMBERS,
+  INITIAL_NOTICES,
+  INITIAL_PRIVACY_REQUESTS,
+  LGA_BASELINE_COUNTS,
+} from './data/dzpfSeed.ts';
+import { ErrorBoundary } from './components/ErrorBoundary.tsx';
+import { IdCardModal } from './components/IdCardModal.tsx';
+import { LeadershipView } from './components/LeadershipView.tsx';
+import { MembersView } from './components/MembersView.tsx';
+import { FinanceView } from './components/FinanceView.tsx';
+import { DocumentsView } from './components/DocumentsView.tsx';
+import { MemberPortalView, type MemberSelfProfileUpdate } from './components/MemberPortalView.tsx';
+import {
+  OfflineIndicator,
+  PWAInstallButton,
+  PushToggleButton,
+  sendLocalPushNotification,
+} from './components/PWAAndPush.tsx';
+import {
+  BlueprintDocsView,
+  EventsView,
+  NoticesComplaintsView,
+  SecurityPrivacyView,
+  SettingsView,
+} from './components/OperationsViews.tsx';
+
+const PIE_COLORS = ['#0B5345', '#117A65', '#D4AC0D', '#1E8449', '#7D6608', '#52635D'];
+const CACHE_KEY_PREFIX = 'dzpf_offline_v2_';
+
+function loadCached<T>(key: string, fallback: T): T {
+  try {
+    const raw = window.localStorage.getItem(`${CACHE_KEY_PREFIX}${key}`);
+    if (!raw) return fallback;
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function saveCached<T>(key: string, value: T): void {
+  try {
+    window.localStorage.setItem(`${CACHE_KEY_PREFIX}${key}`, JSON.stringify(value));
+  } catch {
+    // Ignore storage quota errors cleanly
+  }
+}
+
+function DzpfApp() {
+  const [language, setLanguage] = useState<Language>(() => loadCached('lang', 'en'));
+  const [section, setSection] = useState<AppSection>('dashboard');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  // Auth & RBAC session state
+  const [authReady, setAuthReady] = useState(false);
+  const [session, setSession] = useState<RoleSession>({
+    uid: 'sample-chairman-uid',
+    displayName: 'Ismail Yahaya (Preview)',
+    email: 'ismailyahaya4real@gmail.com',
+    role: 'super_admin',
+    assignedLga: 'Ingawa',
+    assignedWard: 'Yandoma',
+    twoFactorEnabled: true,
+    isLiveAuth: false,
+  });
+
+  // Domain state (non-sensitive cached locally for offline-first reading; full bank numbers/PINs/OTPs/tokens NEVER stored)
+  const [members, setMembers] = useState<MemberRecord[]>(() => {
+    const cached = loadCached('members', INITIAL_MEMBERS);
+    const seedPhones = new Map(INITIAL_MEMBERS.map((m) => [m.id, m.phone]));
+    return cached.map((m) => {
+      const seedPhone = seedPhones.get(m.id);
+      if ((!m.phone || m.phone === '—') && seedPhone && seedPhone !== '—') {
+        return { ...m, phone: seedPhone };
+      }
+      return m;
+    });
+  });
+  const [leaders, setLeaders] = useState<LeaderRecord[]>(() => {
+    const cached = loadCached('leaders', INITIAL_LEADERS);
+    const seedPhones = new Map(INITIAL_LEADERS.map((l) => [l.id, l.phone]));
+    return cached.map((l) => {
+      const seedPhone = seedPhones.get(l.id);
+      if ((!l.phone || l.phone === '—') && seedPhone && seedPhone !== '—') {
+        return { ...l, phone: seedPhone };
+      }
+      return l;
+    });
+  });
+  const [adminAccounts, setAdminAccounts] = useState<AdminAccount[]>(() =>
+    loadCached('admins', INITIAL_ADMIN_ACCOUNTS)
+  );
+  const [finance, setFinance] = useState<FinanceRecord[]>(INITIAL_FINANCE);
+  const [bankAccount] = useState<BankAccountMasked>(INITIAL_BANK_ACCOUNT);
+  const [approvals, setApprovals] = useState<FinanceApprovalRequest[]>(INITIAL_APPROVAL_REQUESTS);
+  const [documents, setDocuments] = useState<VaultDocument[]>(() =>
+    loadCached('documents', INITIAL_DOCUMENTS)
+  );
+  const [events, setEvents] = useState<EventRecord[]>(() => loadCached('events', INITIAL_EVENTS));
+  const [notices, setNotices] = useState<NoticeRecord[]>(() =>
+    loadCached('notices', INITIAL_NOTICES)
+  );
+  const [complaints, setComplaints] = useState<ComplaintRecord[]>(INITIAL_COMPLAINTS);
+  const [privacyRequests, setPrivacyRequests] = useState<PrivacyRequestRecord[]>(
+    INITIAL_PRIVACY_REQUESTS
+  );
+  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>(INITIAL_AUDIT_LOGS);
+
+  const [idCardMember, setIdCardMember] = useState<MemberRecord | null>(null);
+  const [quickOpenAddMember, setQuickOpenAddMember] = useState(false);
+  const [quickOpenAddFinance, setQuickOpenAddFinance] = useState(false);
+  const [payoutMemberTargetId, setPayoutMemberTargetId] = useState('');
+  const [seedingMessage, setSeedingMessage] = useState('');
+  const [memberPreviewActive, setMemberPreviewActive] = useState(false);
+
+  const copy = t(language);
+  const canPreviewMemberPortal = !session.isLiveAuth || session.role === 'super_admin';
+  const isMemberMode = !isAdminRole(session.role) || (canPreviewMemberPortal && memberPreviewActive);
+
+  // Persist safe non-sensitive cache for offline support
+  useEffect(() => saveCached('lang', language), [language]);
+  useEffect(() => saveCached('members', members), [members]);
+  useEffect(() => saveCached('leaders', leaders), [leaders]);
+  useEffect(() => saveCached('admins', adminAccounts), [adminAccounts]);
+  useEffect(() => saveCached('documents', documents), [documents]);
+  useEffect(() => saveCached('events', events), [events]);
+  useEffect(() => saveCached('notices', notices), [notices]);
+
+  useEffect(() => {
+    testFirestoreConnection();
+    const unsub = onAuthStateChanged(auth, (firebaseUser) => {
+      if (firebaseUser) {
+        const isBootstrapAdmin =
+          firebaseUser.emailVerified && firebaseUser.email === 'ismailyahaya4real@gmail.com';
+        const matchedAdmin = adminAccounts.find(
+          (a) => a.active && a.email.toLowerCase() === (firebaseUser.email || '').toLowerCase()
+        );
+        const resolvedRole: UserRole = isBootstrapAdmin
+          ? 'super_admin'
+          : matchedAdmin
+          ? matchedAdmin.role
+          : 'member';
+        setSession({
+          uid: firebaseUser.uid,
+          displayName: firebaseUser.displayName || firebaseUser.email || 'DZPF User',
+          email: firebaseUser.email || '',
+          role: resolvedRole,
+          assignedLga: matchedAdmin?.assignedLga,
+          assignedWard: matchedAdmin?.assignedWard,
+          twoFactorEnabled: true,
+          isLiveAuth: true,
+        });
+        setMemberPreviewActive(false);
+        setSection(resolvedRole === 'member' ? 'member_home' : 'dashboard');
+      } else {
+        setSession((prev) =>
+          prev.isLiveAuth
+            ? {
+                uid: 'sample-chairman-uid',
+                displayName: 'Ismail Yahaya (Preview)',
+                email: 'ismailyahaya4real@gmail.com',
+                role: 'super_admin',
+                assignedLga: 'Ingawa',
+                assignedWard: 'Yandoma',
+                twoFactorEnabled: true,
+                isLiveAuth: false,
+              }
+            : prev
+        );
+        setMemberPreviewActive(false);
+      }
+      setAuthReady(true);
+    });
+    return unsub;
+  }, [adminAccounts]);
+
+  // Enforce strict redirect if a member somehow lands on an admin route
+  useEffect(() => {
+    const memberAllowed: AppSection[] = [
+      'member_home',
+      'member_profile',
+      'member_bank',
+      'member_contributions',
+      'member_events',
+      'notices',
+      'documents',
+      'member_complaints',
+      'member_privacy',
+    ];
+    if (isMemberMode && !memberAllowed.includes(section)) {
+      setSection('member_home');
+    } else if (!isMemberMode && section.startsWith('member_')) {
+      setSection('dashboard');
+    } else if (section === 'invitations' && !canPerformAction(session, 'manage_documents')) {
+      setSection('dashboard');
+    }
+  }, [isMemberMode, section, session]);
+
+  const appendAudit = (action: string, targetCollection: string, targetId: string, summary: string) => {
+    const entry: AuditLogEntry = {
+      id: `aud-${Date.now()}`,
+      actorUid: session.uid,
+      actorName: session.displayName,
+      actorRole: session.role,
+      action,
+      targetCollection,
+      targetId,
+      summary,
+      timestamp: `${new Date().toISOString().replace('T', ' ').slice(0, 16)} UTC`,
+    };
+    setAuditLogs((prev) => [entry, ...prev]);
+  };
+
+  // Strict RBAC scope filtering across the entire app
+  const scopedMembers = useMemo(
+    () => filterMembersByRoleScope(members, session),
+    [members, session]
+  );
+
+  const activeMemberSelf = useMemo(() => {
+    return (
+      members.find((m) => m.ownerUid === session.uid) ||
+      (isMemberMode ? members.find((m) => m.id === 'mem-009') || null : members[0] || null)
+    );
+  }, [members, session.uid, isMemberMode]);
+
+  // KPI calculations across all 12 LGAs
+  const lgaDistribution = useMemo(() => {
+    return DAURA_LGAS.map((lga) => {
+      const addedRows = members.filter((m) => m.lga === lga.name).length;
+      const baseline = LGA_BASELINE_COUNTS[lga.name] || 0;
+      return { name: lga.name, code: lga.code, count: baseline + addedRows };
+    });
+  }, [members]);
+
+  const totalRegistered = useMemo(
+    () => lgaDistribution.reduce((sum, item) => sum + item.count, 0),
+    [lgaDistribution]
+  );
+
+  const confirmedIncome = useMemo(
+    () =>
+      finance
+        .filter((f) => f.type === 'Income' && f.status === 'Confirmed')
+        .reduce((sum, f) => sum + f.amountNgn, 0),
+    [finance]
+  );
+
+  const upcomingEventsCount = useMemo(
+    () => events.filter((e) => e.status === 'Upcoming' || e.status === 'Ongoing').length,
+    [events]
+  );
+
+  const pendingAppsCount = useMemo(
+    () => scopedMembers.filter((m) => m.status === 'Pending').length,
+    [scopedMembers]
+  );
+
+  const pieData = useMemo(() => {
+    const sorted = [...lgaDistribution].sort((a, b) => b.count - a.count);
+    const top5 = sorted.slice(0, 5).map((i) => ({ name: i.name, value: i.count }));
+    const others = sorted.slice(5).reduce((sum, i) => sum + i.count, 0);
+    return [...top5, { name: 'Other 7 LGAs', value: others }];
+  }, [lgaDistribution]);
+
+  // Action Handlers
+  const handleAddMember = (newM: Omit<MemberRecord, 'id' | 'history'>) => {
+    const created: MemberRecord = {
+      ...newM,
+      id: `mem-${Date.now()}`,
+      history: [
+        {
+          date: new Date().toISOString().slice(0, 10),
+          note: newM.status === 'Pending' ? 'Application submitted' : 'Registered & activated',
+          actor: session.displayName,
+        },
+      ],
+    };
+    setMembers((prev) => [created, ...prev]);
+    appendAudit('MEMBER_CREATED', 'members', created.memberId, `Registered ${created.fullName} (${created.lga}).`);
+  };
+
+  const handleUpdateMemberStatus = (
+    memberDocId: string,
+    status: MemberRecord['status'],
+    reason?: string
+  ) => {
+    setMembers((prev) =>
+      prev.map((m) =>
+        m.id === memberDocId
+          ? {
+              ...m,
+              status,
+              suspensionReason: status === 'Suspended' ? reason : m.suspensionReason,
+              history: [
+                {
+                  date: new Date().toISOString().slice(0, 10),
+                  note: reason ? `${status}: ${reason}` : `Status updated to ${status}`,
+                  actor: session.displayName,
+                },
+                ...m.history,
+              ],
+            }
+          : m
+      )
+    );
+    appendAudit('MEMBER_STATUS_CHANGED', 'members', memberDocId, `Updated status to ${status}${reason ? ` (${reason})` : ''}.`);
+  };
+
+  const handleUpdateMemberBankDetails = (memberDocId: string, details: MemberBankDetails) => {
+    setMembers((prev) =>
+      prev.map((m) =>
+        m.id === memberDocId
+          ? {
+              ...m,
+              bankDetails: details,
+              history: [
+                {
+                  date: new Date().toISOString().slice(0, 10),
+                  note: `Updated masked bank details (${details.bankName} ${details.accountNumberMasked}) with consent.`,
+                  actor: session.displayName,
+                },
+                ...m.history,
+              ],
+            }
+          : m
+      )
+    );
+    appendAudit(
+      'MEMBER_BANK_UPDATED',
+      'members/private',
+      memberDocId,
+      `Member updated consented receiving bank (${details.bankName} ${details.accountNumberMasked}).`
+    );
+  };
+
+  const handleUpdateOwnProfile = (memberDocId: string, updates: MemberSelfProfileUpdate) => {
+    setMembers((prev) =>
+      prev.map((m) =>
+        m.id === memberDocId
+          ? {
+              ...m,
+              phone: updates.phone,
+              occupation: updates.occupation,
+              community: updates.community,
+              photoConsent: updates.photoConsent,
+              history: [
+                {
+                  date: new Date().toISOString().slice(0, 10),
+                  note: 'Member updated own profile details (contact / occupation / consent).',
+                  actor: session.displayName,
+                },
+                ...m.history,
+              ],
+            }
+          : m
+      )
+    );
+    appendAudit(
+      'MEMBER_PROFILE_UPDATED',
+      'members',
+      memberDocId,
+      `Member updated own profile details.`
+    );
+  };
+
+  const handleAddAdmin = (admin: Omit<AdminAccount, 'id' | 'addedAt'>) => {
+    const created: AdminAccount = {
+      ...admin,
+      id: `adm-${Date.now()}`,
+      addedAt: new Date().toISOString().slice(0, 10),
+    };
+    setAdminAccounts((prev) => [created, ...prev]);
+    appendAudit('ADMIN_ADDED', 'users', created.id, `Added ${created.fullName} as ${created.role}.`);
+  };
+
+  const handleToggleAdminActive = (id: string) => {
+    setAdminAccounts((prev) =>
+      prev.map((a) => (a.id === id ? { ...a, active: !a.active } : a))
+    );
+    appendAudit('ADMIN_STATUS_TOGGLED', 'users', id, 'Toggled admin account active status.');
+  };
+
+  const handleAddLeader = (leader: Omit<LeaderRecord, 'id'>) => {
+    const created: LeaderRecord = { ...leader, id: `ld-${Date.now()}` };
+    setLeaders((prev) => [created, ...prev]);
+    appendAudit('LEADER_ADDED', 'leaders', created.id, `Added ${created.fullName} as ${created.position}.`);
+  };
+
+  const handleAddFinance = (tx: Omit<FinanceRecord, 'id'>) => {
+    const created: FinanceRecord = { ...tx, id: `tx-${Date.now()}` };
+    setFinance((prev) => [created, ...prev]);
+    appendAudit('FINANCE_RECORDED', 'finance', created.receiptNo, `Recorded ${created.type} of ${formatNgn(created.amountNgn)}.`);
+  };
+
+  const handleUpdateTxStatus = (txId: string, status: FinanceRecord['status']) => {
+    setFinance((prev) =>
+      prev.map((tx) => (tx.id === txId ? { ...tx, status, approvedBy: session.displayName } : tx))
+    );
+    appendAudit('FINANCE_STATUS_UPDATED', 'finance', txId, `Updated payment status to ${status}.`);
+    if (status === 'Confirmed') {
+      sendLocalPushNotification('DZPF Payment Confirmed', `Transaction ${txId} has been verified and confirmed.`);
+    }
+  };
+
+  const handleProposeBankUpdate = (
+    summary: string,
+    requestType: FinanceApprovalRequest['requestType'],
+    amountNgn?: number,
+    payoutMeta?: {
+      recipientMemberId: string;
+      recipientMemberName: string;
+      recipientBankMasked: string;
+    }
+  ) => {
+    const req: FinanceApprovalRequest = {
+      id: `apr-${Date.now()}`,
+      requestType,
+      summary,
+      amountNgn,
+      recipientMemberId: payoutMeta?.recipientMemberId,
+      recipientMemberName: payoutMeta?.recipientMemberName,
+      recipientBankMasked: payoutMeta?.recipientBankMasked,
+      proposedByUid: session.uid,
+      proposedByName: session.displayName,
+      twoFactorConfirmed: true,
+      status: 'Pending',
+      createdAt: new Date().toISOString(),
+    };
+    setApprovals((prev) => [req, ...prev]);
+    appendAudit('FINANCE_PROPOSAL_CREATED', 'financeApprovalRequests', req.id, summary);
+  };
+
+  const handleDecideApproval = (
+    reqId: string,
+    decision: 'Approved' | 'Rejected',
+    twoFactorConfirmed: boolean
+  ) => {
+    const target = approvals.find((a) => a.id === reqId);
+    if (!target) return { allowed: false, reason: 'Request not found.' };
+    if (decision === 'Approved') {
+      const check = validateDualApproval(target, session.uid, twoFactorConfirmed);
+      if (!check.allowed) return check;
+    }
+    setApprovals((prev) =>
+      prev.map((a) =>
+        a.id === reqId
+          ? {
+              ...a,
+              status: decision,
+              approverUid: session.uid,
+              approverName: session.displayName,
+              twoFactorConfirmed,
+            }
+          : a
+      )
+    );
+    appendAudit(
+      `DUAL_APPROVAL_${decision.toUpperCase()}`,
+      'financeApprovalRequests',
+      reqId,
+      `${decision} request by second approver (${session.displayName}).`
+    );
+    if (decision === 'Approved' && target.requestType === 'MemberPayout') {
+      sendLocalPushNotification(
+        'DZPF Payout Approved',
+        `${target.recipientMemberName || 'Member'} payout (${target.amountNgn ? formatNgn(target.amountNgn) : ''}) passed dual approval and awaits payment provider confirmation.`
+      );
+    }
+    return { allowed: true };
+  };
+
+  const handleAddDocument = (newDoc: Omit<VaultDocument, 'id' | 'createdAt' | 'version'>) => {
+    const created: VaultDocument = {
+      ...newDoc,
+      id: `doc-${Date.now()}`,
+      createdAt: new Date().toISOString().slice(0, 10),
+      version: 1,
+    };
+    setDocuments((prev) => [created, ...prev]);
+    appendAudit('DOCUMENT_APPROVED', 'documents', created.refNumber, `Saved approved ${created.docType}: ${created.title}.`);
+  };
+
+  const handleAddEvent = (ev: Omit<EventRecord, 'id' | 'attendance'>) => {
+    const created: EventRecord = { ...ev, id: `evt-${Date.now()}`, attendance: {} };
+    setEvents((prev) => [created, ...prev]);
+    appendAudit('EVENT_SCHEDULED', 'events', created.id, `Scheduled ${created.title} (${created.lga}).`);
+  };
+
+  const handleToggleAttendance = (
+    eventId: string,
+    memberDocId: string,
+    state: 'Present' | 'Absent' | 'Excused'
+  ) => {
+    setEvents((prev) =>
+      prev.map((ev) =>
+        ev.id === eventId
+          ? { ...ev, attendance: { ...ev.attendance, [memberDocId]: state } }
+          : ev
+      )
+    );
+  };
+
+  const handleAddNotice = (n: Omit<NoticeRecord, 'id' | 'createdAt' | 'author'>) => {
+    const created: NoticeRecord = {
+      ...n,
+      id: `ntc-${Date.now()}`,
+      author: session.displayName,
+      createdAt: new Date().toISOString().slice(0, 10),
+    };
+    setNotices((prev) => [created, ...prev]);
+    appendAudit('NOTICE_PUBLISHED', 'notices', created.id, `Published notice to ${created.scopeLga}: ${created.title}.`);
+    sendLocalPushNotification(`DZPF Notice — ${created.scopeLga}`, created.title);
+  };
+
+  const handleAddComplaint = (
+    c: Omit<ComplaintRecord, 'id' | 'caseRef' | 'createdAt' | 'status' | 'reporterUid' | 'reporterLabel'>
+  ) => {
+    const created: ComplaintRecord = {
+      ...c,
+      id: `cmp-${Date.now()}`,
+      caseRef: `DZPF-CMP-2026-${String(complaints.length + 5).padStart(3, '0')}`,
+      reporterUid: session.uid,
+      reporterLabel: 'Confidential Reporter (Redacted)',
+      status: 'Received',
+      createdAt: new Date().toISOString().slice(0, 10),
+    };
+    setComplaints((prev) => [created, ...prev]);
+    appendAudit('COMPLAINT_FILED', 'complaints', created.caseRef, 'Confidential report filed (body redacted from audit log).');
+  };
+
+  const handleSubmitPrivacyRequest = (
+    req: Omit<PrivacyRequestRecord, 'id' | 'createdAt' | 'status'>
+  ) => {
+    const created: PrivacyRequestRecord = {
+      ...req,
+      id: `prv-${Date.now()}`,
+      status: 'Open',
+      createdAt: new Date().toISOString().slice(0, 10),
+    };
+    setPrivacyRequests((prev) => [created, ...prev]);
+    appendAudit('PRIVACY_REQUEST_CREATED', 'privacyRequests', created.id, `${req.requestType} request for ${req.memberId}.`);
+  };
+
+  const handleSeedFirestore = async () => {
+    if (!auth.currentUser) return;
+    setSeedingMessage('Writing starter documents...');
+    try {
+      const uid = auth.currentUser.uid;
+      await setDoc(doc(db, 'notices', 'seed-welcome'), {
+        title: 'DZPF Governance Platform Activated',
+        body: 'Welcome to the live Firestore workspace for Daura Zone Progressive Forum (12 LGAs).',
+        scopeLga: 'All 12 LGAs',
+        authorUid: uid,
+        createdAt: serverTimestamp(),
+      });
+      await setDoc(doc(db, 'events', 'seed-summit-2027'), {
+        title: '2027 Katsina North Grassroots Development Summit',
+        eventType: 'Summit',
+        lga: 'All 12 LGAs',
+        venue: 'Daura Civic Hall Auditorium',
+        date: '2027-01-16',
+        agenda: 'Annual strategic review and 12-LGA charter launch.',
+        status: 'Upcoming',
+        createdByUid: uid,
+        updatedAt: serverTimestamp(),
+      });
+      await setDoc(doc(db, 'auditLogs', `seed-init-${uid.slice(0, 8)}`), {
+        actorUid: uid,
+        actorName: session.displayName,
+        actorRole: session.role,
+        action: 'STARTER_SEED_COMPLETED',
+        targetCollection: 'notices',
+        targetId: 'seed-welcome',
+        summary: 'Initialized starter notice and event records in Firestore.',
+        timestamp: serverTimestamp(),
+      });
+      setSeedingMessage('Starter sample documents successfully written to Firestore.');
+    } catch (error) {
+      setSeedingMessage('Permission or rule error — see console log.');
+      handleFirestoreError(error, OperationType.WRITE, 'notices/seed-welcome');
+    }
+  };
+
+  // STRICT SEPARATION: Members NEVER see admin items, treasury, leadership editor, audit logs, or settings!
+  const navItems: { id: AppSection; label: string; icon: typeof LayoutDashboard; group?: 'admin' }[] = useMemo(() => {
+    if (isMemberMode) {
+      return [
+        { id: 'member_home', label: language === 'ha' ? 'Shafina' : 'My Portal', icon: Home },
+        { id: 'member_profile', label: language === 'ha' ? 'Bayanaina' : 'My Profile', icon: User },
+        { id: 'member_bank', label: language === 'ha' ? 'Bayanin Bankina' : 'My Bank Details', icon: Landmark },
+        { id: 'member_contributions', label: language === 'ha' ? 'Biya da Tallafi' : 'Dues & Payouts', icon: Wallet },
+        { id: 'member_events', label: language === 'ha' ? 'Taruka Masu Zuwa' : 'Events & Meetings', icon: Calendar },
+        { id: 'notices', label: copy.nav.notices, icon: Bell },
+        { id: 'documents', label: language === 'ha' ? 'Kundin Tsarin Mulki' : 'Documents', icon: FileText },
+        { id: 'member_complaints', label: language === 'ha' ? 'Ƙorafi na Sirri' : 'Confidential Report', icon: Lock },
+        { id: 'member_privacy', label: language === 'ha' ? 'Sirri da Yarjejeniya' : 'Privacy & Consent', icon: Shield },
+      ];
+    }
+
+    const items: { id: AppSection; label: string; icon: typeof LayoutDashboard; group?: 'admin' }[] = [
+      { id: 'dashboard', label: copy.nav.dashboard, icon: LayoutDashboard },
+      { id: 'leadership', label: copy.nav.leadership, icon: GitBranch },
+      { id: 'members', label: copy.nav.members, icon: Users },
+    ];
+    if (canPerformAction(session, 'view_finance')) {
+      items.push({ id: 'finance', label: copy.nav.finance, icon: Wallet });
+    }
+    items.push({ id: 'documents', label: copy.nav.documents, icon: FileText });
+    items.push({ id: 'events', label: copy.nav.events, icon: Calendar });
+    items.push({ id: 'notices', label: copy.nav.notices, icon: Bell });
+    items.push({ id: 'docs', label: copy.nav.docs, icon: BookOpen });
+
+    // Strictly Admin-only tools grouped under Administration
+    if (canPerformAction(session, 'manage_documents')) {
+      items.push({
+        id: 'invitations',
+        label: language === 'ha' ? 'Wasikar Ziyara (VIP)' : 'VIP Visit Invitations',
+        icon: Landmark,
+        group: 'admin',
+      });
+    }
+    if (canPerformAction(session, 'view_audit_logs')) {
+      items.push({ id: 'security', label: copy.nav.security, icon: ShieldCheck, group: 'admin' });
+    }
+    items.push({ id: 'settings', label: copy.nav.settings, icon: Settings, group: 'admin' });
+    return items;
+  }, [isMemberMode, language, copy.nav, session]);
+
+  const handleNavClick = (id: AppSection) => {
+    setSection(id);
+    setMobileMenuOpen(false);
+  };
+
+  return (
+    <div className="min-h-screen flex bg-[#F4F6F5] text-[#0F1E1A]">
+      {/* Desktop Sidebar */}
+      <aside className="no-print hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 bg-[#0B5345] text-white border-r border-[#07382F]">
+        <div className="flex items-center gap-3 px-5 py-5 border-b border-white/10">
+          <img
+            src={DZPF_ASSETS.logo}
+            alt="DZPF Official Logo"
+            referrerPolicy="no-referrer"
+            className="w-11 h-11 rounded-full object-cover bg-white p-0.5 shrink-0 shadow-sm"
+          />
+          <div className="min-w-0">
+            <div className="font-display font-bold text-base tracking-tight truncate">
+              {isMemberMode ? 'DZPF Member' : 'DZPF Admin'}
+            </div>
+            <div className="text-[11px] text-[#FCF6DE]/90 truncate">Daura Zone · 12 LGAs</div>
+          </div>
+        </div>
+
+        <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
+          {navItems.map((item, idx) => {
+            const Icon = item.icon;
+            const active = section === item.id;
+            const showAdminHeader =
+              !isMemberMode && item.group === 'admin' && navItems[idx - 1]?.group !== 'admin';
+            return (
+              <div key={item.id}>
+                {showAdminHeader && (
+                  <div className="pt-3 pb-1.5 px-3 mt-2 border-t border-white/10 text-[10px] font-bold uppercase tracking-[0.16em] text-[#FCF6DE]/75">
+                    {language === 'ha' ? 'Gudanarwa (Admin)' : 'Admin'}
+                  </div>
+                )}
+                <button
+                  onClick={() => handleNavClick(item.id)}
+                  className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-white/15 text-[#FCF6DE]'
+                      : 'text-white/80 hover:bg-white/10 hover:text-white'
+                  }`}
+                >
+                  <Icon className="w-4 h-4 shrink-0" />
+                  <span className="truncate">{item.label}</span>
+                </button>
+              </div>
+            );
+          })}
+        </nav>
+
+        <div className="p-4 border-t border-white/10 text-xs space-y-2">
+          <div className="flex items-center gap-2.5">
+            <img
+              src={DZPF_ASSETS.logo}
+              alt="Account emblem"
+              referrerPolicy="no-referrer"
+              className="w-8 h-8 rounded-full object-cover bg-white shrink-0"
+            />
+            <div className="min-w-0">
+              <div className="font-semibold text-white truncate">{session.displayName}</div>
+              <div className="text-[#FCF6DE]/80 truncate text-[11px]">
+                {ROLE_LABELS[session.role][language]}
+              </div>
+            </div>
+          </div>
+
+          <button
+            onClick={() => (session.isLiveAuth ? signOutUser() : signInWithGoogle())}
+            className="w-full mt-1 inline-flex items-center justify-center gap-2 px-3 py-2 bg-[#D4AC0D] text-[#07382F] font-semibold rounded-lg hover:bg-[#c29d0c] transition-colors cursor-pointer"
+          >
+            {session.isLiveAuth ? <LogOut className="w-3.5 h-3.5" /> : <LogIn className="w-3.5 h-3.5" />}
+            {session.isLiveAuth ? copy.actions.signOut : copy.actions.signIn}
+          </button>
+
+          {/* Quiet exit back to Admin Portal ONLY for preview/super_admin — never shown to real members */}
+          {canPreviewMemberPortal && isMemberMode && (
+            <button
+              type="button"
+              onClick={() => {
+                setMemberPreviewActive(false);
+                if (!isAdminRole(session.role)) {
+                  setSession((prev) => ({
+                    ...prev,
+                    uid: 'sample-chairman-uid',
+                    displayName: 'Ismail Yahaya (Preview)',
+                    role: 'super_admin',
+                    assignedLga: 'Ingawa',
+                    assignedWard: 'Yandoma',
+                  }));
+                }
+                setSection('dashboard');
+              }}
+              className="w-full text-[11px] text-[#FCF6DE]/85 hover:text-[#FCF6DE] underline underline-offset-2 pt-1 cursor-pointer"
+            >
+              Back to Admin Portal
+            </button>
+          )}
+        </div>
+      </aside>
+
+      {/* Mobile Drawer */}
+      {mobileMenuOpen && (
+        <div className="no-print fixed inset-0 z-50 lg:hidden flex">
+          <div className="fixed inset-0 bg-black/50" onClick={() => setMobileMenuOpen(false)} />
+          <div className="relative w-72 max-w-[85vw] bg-[#0B5345] text-white flex flex-col z-10">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-white/10">
+              <div className="flex items-center gap-2.5">
+                <img
+                  src={DZPF_ASSETS.logo}
+                  alt="DZPF Official Logo"
+                  referrerPolicy="no-referrer"
+                  className="w-8 h-8 rounded-full object-cover bg-white"
+                />
+                <span className="font-display font-bold">
+                  {isMemberMode ? 'DZPF Member' : 'DZPF Admin'}
+                </span>
+              </div>
+              <button onClick={() => setMobileMenuOpen(false)} className="p-1 text-white/80">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
+              {navItems.map((item, idx) => {
+                const Icon = item.icon;
+                const showAdminHeader =
+                  !isMemberMode && item.group === 'admin' && navItems[idx - 1]?.group !== 'admin';
+                return (
+                  <div key={item.id}>
+                    {showAdminHeader && (
+                      <div className="pt-3 pb-1.5 px-3 mt-2 border-t border-white/10 text-[10px] font-bold uppercase tracking-[0.16em] text-[#FCF6DE]/75">
+                        {language === 'ha' ? 'Gudanarwa (Admin)' : 'Admin'}
+                      </div>
+                    )}
+                    <button
+                      onClick={() => handleNavClick(item.id)}
+                      className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium ${
+                        section === item.id ? 'bg-white/15 text-[#FCF6DE]' : 'text-white/85'
+                      }`}
+                    >
+                      <Icon className="w-4 h-4 shrink-0" />
+                      <span className="truncate">{item.label}</span>
+                    </button>
+                  </div>
+                );
+              })}
+            </nav>
+            <div className="p-4 border-t border-white/10 space-y-2">
+              <button
+                onClick={() => (session.isLiveAuth ? signOutUser() : signInWithGoogle())}
+                className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 bg-[#D4AC0D] text-[#07382F] font-semibold rounded-lg text-xs cursor-pointer"
+              >
+                {session.isLiveAuth ? <LogOut className="w-3.5 h-3.5" /> : <LogIn className="w-3.5 h-3.5" />}
+                {session.isLiveAuth ? copy.actions.signOut : copy.actions.signIn}
+              </button>
+              {canPreviewMemberPortal && isMemberMode && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMemberPreviewActive(false);
+                    setMobileMenuOpen(false);
+                    if (!isAdminRole(session.role)) {
+                      setSession((prev) => ({
+                        ...prev,
+                        uid: 'sample-chairman-uid',
+                        displayName: 'Ismail Yahaya (Preview)',
+                        role: 'super_admin',
+                        assignedLga: 'Ingawa',
+                        assignedWard: 'Yandoma',
+                      }));
+                    }
+                    setSection('dashboard');
+                  }}
+                  className="w-full text-[11px] text-[#FCF6DE]/90 underline underline-offset-2 cursor-pointer"
+                >
+                  Back to Admin Portal
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Main Content Shell */}
+      <div className="flex-1 lg:pl-64 flex flex-col min-w-0">
+        {/* Top Bar */}
+        <header className="no-print sticky top-0 z-30 h-16 bg-white border-b border-[#DCE3E0] px-4 sm:px-6 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="Open menu"
+              className="lg:hidden p-2 rounded-lg text-[#0F1E1A] hover:bg-[#F4F6F5]"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+            <img
+              src={DZPF_ASSETS.logo}
+              alt="DZPF Logo"
+              referrerPolicy="no-referrer"
+              className="w-8 h-8 rounded-full object-cover border border-[#DCE3E0] shrink-0 lg:hidden"
+            />
+            <div className="font-display font-bold text-[#0B5345] text-base truncate whitespace-nowrap">
+              {navItems.find((i) => i.id === section)?.label || 'DZPF Portal'}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <PushToggleButton language={language} />
+            <PWAInstallButton language={language} compact />
+            <button
+              onClick={() => setLanguage((prev) => (prev === 'en' ? 'ha' : 'en'))}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold border border-[#DCE3E0] rounded-lg text-[#0F1E1A] hover:bg-[#F4F6F5] whitespace-nowrap cursor-pointer"
+            >
+              <Globe className="w-3.5 h-3.5 text-[#0B5345]" />
+              {language === 'en' ? 'HA' : 'EN'}
+            </button>
+            <button
+              onClick={() => (session.isLiveAuth ? signOutUser() : signInWithGoogle())}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold bg-[#D4AC0D] text-[#07382F] rounded-lg hover:bg-[#c29d0c] whitespace-nowrap cursor-pointer"
+            >
+              {session.isLiveAuth ? <LogOut className="w-3.5 h-3.5" /> : <LogIn className="w-3.5 h-3.5" />}
+              <span className="hidden sm:inline">
+                {session.isLiveAuth ? copy.actions.signOut : copy.actions.signIn}
+              </span>
+            </button>
+          </div>
+        </header>
+
+        {/* Quiet notice ONLY for Admin preview mode */}
+        {!session.isLiveAuth && !isMemberMode && authReady && (
+          <div className="no-print bg-[#FCF6DE] border-b border-[#D4AC0D]/40 px-4 sm:px-6 py-2 text-xs text-[#0F1E1A] flex flex-wrap items-center justify-between gap-2">
+            <span>{copy.sampleBanner}</span>
+            <button
+              onClick={() => setSection('settings')}
+              className="font-semibold text-[#0B5345] underline underline-offset-2 whitespace-nowrap cursor-pointer"
+            >
+              Manage Admins & Test All 8 Roles
+            </button>
+          </div>
+        )}
+
+        {/* Clear return bar ONLY when super_admin or preview sandbox is viewing the Member Portal */}
+        {canPreviewMemberPortal && isMemberMode && (
+          <div className="no-print bg-[#EAF2EF] border-b border-[#0B5345]/25 px-4 sm:px-6 py-2 text-xs text-[#0B5345] flex flex-wrap items-center justify-between gap-2">
+            <span className="font-medium">
+              {language === 'ha'
+                ? 'Kana kallon shafin Membobi (My Portal, Bayanin Banki, Biya da Tallafi).'
+                : 'Previewing Member Portal — open the menu to view My Profile, My Bank Details, Dues & Payouts, and Events.'}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setMemberPreviewActive(false);
+                if (!isAdminRole(session.role)) {
+                  setSession((prev) => ({
+                    ...prev,
+                    uid: 'sample-chairman-uid',
+                    displayName: 'Ismail Yahaya (Preview)',
+                    role: 'super_admin',
+                    assignedLga: 'Ingawa',
+                    assignedWard: 'Yandoma',
+                  }));
+                }
+                setSection('dashboard');
+              }}
+              className="font-bold text-[#0B5345] underline underline-offset-2 whitespace-nowrap cursor-pointer"
+            >
+              Back to Admin Portal
+            </button>
+          </div>
+        )}
+
+        {/* Active View */}
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
+          {isMemberMode ? (
+            <MemberPortalView
+              section={section}
+              member={activeMemberSelf}
+              session={session}
+              language={language}
+              notices={notices}
+              documents={documents}
+              events={events}
+              ownContributions={finance.filter(
+                (f) =>
+                  f.type === 'Income' &&
+                  activeMemberSelf &&
+                  (f.payerOrPayee.toLowerCase() === activeMemberSelf.fullName.toLowerCase() ||
+                    f.purpose.includes(activeMemberSelf.memberId))
+              )}
+              payoutRequests={approvals}
+              ownComplaints={complaints.filter((c) => c.reporterUid === session.uid)}
+              onNavigate={(next) => setSection(next)}
+              onViewIdCard={(m) => setIdCardMember(m)}
+              onUpdateBankDetails={handleUpdateMemberBankDetails}
+              onUpdateOwnProfile={handleUpdateOwnProfile}
+              onAddComplaint={handleAddComplaint}
+              onSubmitPrivacyRequest={handleSubmitPrivacyRequest}
+              onSignIn={() => signInWithGoogle()}
+              onSignOut={() => signOutUser()}
+            />
+          ) : (
+            <>
+              {section === 'dashboard' && (
+                <div className="space-y-6">
+                  {/* Institutional Hero Cover Banner with New Official Logo */}
+                  <div className="relative overflow-hidden rounded-xl border border-[#DCE3E0] bg-[#0B5345] min-h-[220px] flex items-end">
+                    <img
+                      src={DZPF_ASSETS.heroBanner}
+                      alt="Daura Zone Progressive Forum official cover banner"
+                      referrerPolicy="no-referrer"
+                      className="absolute inset-0 w-full h-full object-cover opacity-70"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-[#07382F]/95 via-[#0B5345]/65 to-[#0B5345]/25" />
+                    <div className="relative p-6 sm:p-8 w-full flex flex-col sm:flex-row sm:items-end gap-5 text-white">
+                      <img
+                        src={DZPF_ASSETS.logo}
+                        alt="DZPF Official Logo"
+                        referrerPolicy="no-referrer"
+                        className="w-20 h-20 rounded-full object-cover border-2 border-[#D4AC0D] bg-white p-0.5 shrink-0 shadow-lg"
+                      />
+                      <div className="max-w-3xl space-y-2">
+                        <div className="text-xs font-medium text-[#FCF6DE]">
+                          {copy.dashboard.heroEyebrow} · {copy.zoneSubtitle}
+                        </div>
+                        <h1 className="text-2xl sm:text-4xl font-extrabold uppercase tracking-[0.02em] text-balance">
+                          <span className="inline-block border-b-[3px] border-[#D4AC0D] pb-1">
+                            DAURA ZONE PROGRESSIVE FORUM{' '}
+                            <span className="text-[#D4AC0D]">(DZPF)</span>
+                          </span>
+                        </h1>
+                        <p className="text-sm text-white/90 leading-relaxed max-w-2xl">
+                          {copy.dashboard.heroMission}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* 4 KPI Cards */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                    <div className="bg-white border border-[#DCE3E0] rounded-xl p-5">
+                      <div className="text-xs text-[#52635D]">{copy.kpi.totalMembers}</div>
+                      <div className="text-3xl font-bold font-mono tabular-nums text-[#0B5345] mt-1">
+                        {totalRegistered.toLocaleString('en-NG')}
+                      </div>
+                      <div className="text-xs text-[#52635D] mt-1">
+                        {members.length} registered roster · {pendingAppsCount} pending
+                      </div>
+                    </div>
+                    <div className="bg-white border border-[#DCE3E0] rounded-xl p-5">
+                      <div className="text-xs text-[#52635D]">{copy.kpi.activeLgas}</div>
+                      <div className="text-3xl font-bold font-mono tabular-nums text-[#0F1E1A] mt-1">
+                        12
+                      </div>
+                      <div className="text-xs text-[#52635D] mt-1">Katsina North Senatorial District</div>
+                    </div>
+                    <div className="bg-white border border-[#DCE3E0] rounded-xl p-5">
+                      <div className="text-xs text-[#52635D]">{copy.kpi.totalFunds}</div>
+                      <div className="text-3xl font-bold font-mono tabular-nums text-[#0B5345] mt-1">
+                        {canPerformAction(session, 'view_finance')
+                          ? formatNgn(confirmedIncome)
+                          : 'Restricted'}
+                      </div>
+                      <div className="text-xs text-[#52635D] mt-1">Dual-approval protected</div>
+                    </div>
+                    <div className="bg-white border border-[#DCE3E0] rounded-xl p-5">
+                      <div className="text-xs text-[#52635D]">{copy.kpi.upcomingEvents}</div>
+                      <div className="text-3xl font-bold font-mono tabular-nums text-[#0F1E1A] mt-1">
+                        {upcomingEventsCount}
+                      </div>
+                      <div className="text-xs text-[#52635D] mt-1">Zonal & LGA schedule</div>
+                    </div>
+                  </div>
+
+                  {/* Quick Actions */}
+                  <div className="bg-white border border-[#DCE3E0] rounded-xl p-4 flex flex-wrap items-center gap-3">
+                    <span className="text-xs font-bold text-[#52635D] mr-1">
+                      {copy.dashboard.quickActions}:
+                    </span>
+                    <button
+                      onClick={() => {
+                        setQuickOpenAddMember(true);
+                        setSection('members');
+                      }}
+                      className="inline-flex items-center gap-2 px-4 py-2 bg-[#0B5345] text-white text-xs font-semibold rounded-lg hover:bg-[#07382F] whitespace-nowrap cursor-pointer"
+                    >
+                      <UserPlus className="w-3.5 h-3.5" />
+                      {copy.actions.addMember}
+                    </button>
+                    <button
+                      onClick={() => setIdCardMember(scopedMembers[0] || members[0])}
+                      className="inline-flex items-center gap-2 px-4 py-2 border border-[#0B5345] text-[#0B5345] bg-[#EAF2EF] text-xs font-semibold rounded-lg hover:bg-[#d7e8e1] whitespace-nowrap cursor-pointer"
+                    >
+                      <CreditCard className="w-3.5 h-3.5" />
+                      {copy.actions.generateId}
+                    </button>
+                    {canPerformAction(session, 'manage_documents') && (
+                      <button
+                        onClick={() => setSection('invitations')}
+                        className="inline-flex items-center gap-2 px-4 py-2 border border-[#0B5345]/30 text-[#0B5345] bg-white text-xs font-semibold rounded-lg hover:bg-[#EAF2EF] whitespace-nowrap cursor-pointer"
+                      >
+                        <Landmark className="w-3.5 h-3.5" />
+                        VIP Visit Invitation
+                      </button>
+                    )}
+                    {canPerformAction(session, 'view_finance') && (
+                      <button
+                        onClick={() => {
+                          setQuickOpenAddFinance(true);
+                          setSection('finance');
+                        }}
+                        className="inline-flex items-center gap-2 px-4 py-2 border border-[#DCE3E0] text-[#0F1E1A] bg-white text-xs font-semibold rounded-lg hover:bg-[#F4F6F5] whitespace-nowrap cursor-pointer"
+                      >
+                        <Plus className="w-3.5 h-3.5 text-[#0B5345]" />
+                        {copy.actions.recordPayment}
+                      </button>
+                    )}
+                    <button
+                      onClick={() => setSection('notices')}
+                      className="inline-flex items-center gap-2 px-4 py-2 border border-[#D4AC0D] text-[#0F1E1A] bg-[#FCF6DE] text-xs font-semibold rounded-lg hover:bg-[#f7ecc0] whitespace-nowrap cursor-pointer"
+                    >
+                      <Megaphone className="w-3.5 h-3.5 text-[#A68608]" />
+                      {copy.actions.publishNotice}
+                    </button>
+                    {canPreviewMemberPortal && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMemberPreviewActive(true);
+                          setSection('member_home');
+                        }}
+                        className="inline-flex items-center gap-2 px-4 py-2 border border-[#0B5345]/40 text-[#0B5345] bg-white text-xs font-semibold rounded-lg hover:bg-[#EAF2EF] whitespace-nowrap cursor-pointer"
+                      >
+                        <User className="w-3.5 h-3.5" />
+                        Preview Member Portal &amp; Bank Details
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Charts across 12 LGAs */}
+                  <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <div className="lg:col-span-2 bg-white border border-[#DCE3E0] rounded-xl p-5">
+                      <h3 className="text-sm font-bold text-[#0F1E1A] mb-4">
+                        {copy.dashboard.lgaDistribution}
+                      </h3>
+                      <div className="h-72">
+                        <ResponsiveContainer width="100%" height="100%">
+                          <BarChart
+                            data={lgaDistribution}
+                            margin={{ top: 5, right: 10, left: -10, bottom: 25 }}
+                          >
+                            <CartesianGrid strokeDasharray="3 3" stroke="#E6ECE9" />
+                            <XAxis
+                              dataKey="name"
+                              tick={{ fontSize: 10, fill: '#52635D' }}
+                              angle={-30}
+                              textAnchor="end"
+                              interval={0}
+                            />
+                            <YAxis tick={{ fontSize: 11, fill: '#52635D' }} />
+                            <Tooltip />
+                            <Bar dataKey="count" name="Members" fill="#0B5345" radius={[4, 4, 0, 0]} />
+                          </BarChart>
+                        </ResponsiveContainer>
+                      </div>
+                    </div>
+
+                    <div className="bg-white border border-[#DCE3E0] rounded-xl p-5 flex flex-col">
+                      <h3 className="text-sm font-bold text-[#0F1E1A] mb-2">
+                        {copy.dashboard.lgaShare}
+                      </h3>
+                      <div className="h-56">
+                        <ResponsiveContainer width="100%" height="100%">
+                          <PieChart>
+                            <Pie
+                              data={pieData}
+                              dataKey="value"
+                              nameKey="name"
+                              innerRadius={45}
+                              outerRadius={80}
+                              paddingAngle={2}
+                            >
+                              {pieData.map((entry, idx) => (
+                                <Cell key={entry.name} fill={PIE_COLORS[idx % PIE_COLORS.length]} />
+                              ))}
+                            </Pie>
+                            <Tooltip />
+                          </PieChart>
+                        </ResponsiveContainer>
+                      </div>
+                      <div className="grid grid-cols-2 gap-1.5 text-[11px] text-[#52635D] mt-2">
+                        {pieData.map((entry, idx) => (
+                          <div key={entry.name} className="flex items-center gap-1.5 truncate">
+                            <span
+                              className="w-2.5 h-2.5 rounded-sm shrink-0"
+                              style={{ backgroundColor: PIE_COLORS[idx % PIE_COLORS.length] }}
+                            />
+                            <span className="truncate">{entry.name}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Bottom Snapshot */}
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <div className="bg-white border border-[#DCE3E0] rounded-xl p-5 space-y-3">
+                      <div className="flex items-center justify-between">
+                        <h3 className="text-sm font-bold text-[#0F1E1A]">
+                          {copy.dashboard.recentActivity}
+                        </h3>
+                        <button
+                          onClick={() => setSection('events')}
+                          className="text-xs font-semibold text-[#0B5345] cursor-pointer"
+                        >
+                          View all
+                        </button>
+                      </div>
+                      {events.slice(0, 3).map((ev) => (
+                        <div key={ev.id} className="border-b border-[#DCE3E0] last:border-0 pb-3 last:pb-0">
+                          <div className="text-sm font-semibold text-[#0F1E1A]">{ev.title}</div>
+                          <div className="text-xs text-[#52635D] mt-0.5">
+                            {ev.date} · {ev.venue} · {ev.lga}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="bg-white border border-[#DCE3E0] rounded-xl p-5 space-y-3">
+                      <div className="flex items-center justify-between">
+                        <h3 className="text-sm font-bold text-[#0F1E1A]">
+                          Registered Members (Ingawa / Yandoma)
+                        </h3>
+                        <button
+                          onClick={() => setSection('members')}
+                          className="text-xs font-semibold text-[#0B5345] cursor-pointer"
+                        >
+                          View all ({scopedMembers.length})
+                        </button>
+                      </div>
+                      {scopedMembers.slice(0, 4).map((m) => (
+                        <div
+                          key={m.id}
+                          className="flex items-center justify-between border-b border-[#DCE3E0] last:border-0 pb-2.5 last:pb-0 text-xs"
+                        >
+                          <div>
+                            <div className="font-semibold text-[#0F1E1A]">{m.fullName}</div>
+                            <div className="text-[#52635D]">
+                              <span className="font-mono">{m.memberId}</span>
+                              {m.roleTitle ? ` · ${m.roleTitle}` : ''}
+                            </div>
+                          </div>
+                          <button
+                            onClick={() => setIdCardMember(m)}
+                            className="px-2.5 py-1 text-[11px] font-medium bg-[#EAF2EF] text-[#0B5345] rounded-md cursor-pointer"
+                          >
+                            ID Card
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Official DZPF Community Links */}
+                  <div className="bg-white border border-[#DCE3E0] rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div>
+                      <h3 className="text-sm font-bold text-[#0F1E1A]">
+                        Official DZPF Community Channels
+                      </h3>
+                      <p className="text-xs text-[#52635D] mt-0.5">
+                        Share notices and engage members on the verified WhatsApp and Facebook groups.
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <a
+                        href={DZPF_SOCIAL_LINKS.whatsapp}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-2 px-4 py-2 bg-[#0B5345] text-white text-xs font-semibold rounded-lg hover:bg-[#07382F] whitespace-nowrap"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5" />
+                        WhatsApp Group
+                        <ExternalLink className="w-3 h-3 opacity-80" />
+                      </a>
+                      <a
+                        href={DZPF_SOCIAL_LINKS.facebook}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-2 px-4 py-2 border border-[#0B5345] text-[#0B5345] bg-[#EAF2EF] text-xs font-semibold rounded-lg hover:bg-[#d7e8e1] whitespace-nowrap"
+                      >
+                        Facebook Group
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {section === 'leadership' && (
+                <LeadershipView
+                  leaders={leaders}
+                  language={language}
+                  canManage={canPerformAction(session, 'manage_leadership')}
+                  onAddLeader={handleAddLeader}
+                />
+              )}
+
+              {section === 'members' && (
+                <MembersView
+                  members={scopedMembers}
+                  finance={finance}
+                  session={session}
+                  language={language}
+                  onAddMember={handleAddMember}
+                  onUpdateStatus={handleUpdateMemberStatus}
+                  onViewIdCard={(m) => setIdCardMember(m)}
+                  onSendMoney={(m) => {
+                    setPayoutMemberTargetId(m.id);
+                    setSection('finance');
+                  }}
+                  onSubmitPrivacyRequest={handleSubmitPrivacyRequest}
+                  onLogAction={(action, targetId, summary) =>
+                    appendAudit(action, 'members', targetId, summary)
+                  }
+                  openAddOnMount={quickOpenAddMember}
+                  onConsumeOpenAdd={() => setQuickOpenAddMember(false)}
+                />
+              )}
+
+              {section === 'finance' && (
+                <FinanceView
+                  records={finance}
+                  members={scopedMembers}
+                  bankAccount={bankAccount}
+                  approvals={approvals}
+                  session={session}
+                  language={language}
+                  onAddRecord={handleAddFinance}
+                  onUpdateTxStatus={handleUpdateTxStatus}
+                  onProposeBankUpdate={handleProposeBankUpdate}
+                  onDecideApproval={handleDecideApproval}
+                  openAddOnMount={quickOpenAddFinance}
+                  onConsumeOpenAdd={() => setQuickOpenAddFinance(false)}
+                  initialPayoutMemberId={payoutMemberTargetId}
+                  onConsumeInitialPayoutMember={() => setPayoutMemberTargetId('')}
+                />
+              )}
+
+              {section === 'documents' && (
+                <DocumentsView
+                  key="docs-letterhead"
+                  documents={documents}
+                  members={scopedMembers}
+                  session={session}
+                  language={language}
+                  initialTab={
+                    !isMemberMode && canPerformAction(session, 'manage_documents')
+                      ? 'letterhead'
+                      : 'constitution'
+                  }
+                  onAddDocument={handleAddDocument}
+                />
+              )}
+
+              {section === 'invitations' &&
+                !isMemberMode &&
+                canPerformAction(session, 'manage_documents') && (
+                  <DocumentsView
+                    key="docs-vip"
+                    documents={documents}
+                    members={scopedMembers}
+                    session={session}
+                    language={language}
+                    initialTab="vip"
+                    onAddDocument={handleAddDocument}
+                  />
+                )}
+
+              {section === 'events' && (
+                <EventsView
+                  events={events}
+                  members={scopedMembers}
+                  session={session}
+                  language={language}
+                  onAddEvent={handleAddEvent}
+                  onToggleAttendance={handleToggleAttendance}
+                />
+              )}
+
+              {section === 'notices' && (
+                <NoticesComplaintsView
+                  notices={notices}
+                  complaints={complaints}
+                  session={session}
+                  language={language}
+                  onAddNotice={handleAddNotice}
+                  onAddComplaint={handleAddComplaint}
+                />
+              )}
+
+              {section === 'security' && (
+                <SecurityPrivacyView
+                  auditLogs={auditLogs}
+                  privacyRequests={privacyRequests}
+                  session={session}
+                  language={language}
+                  onUpdatePrivacyStatus={(id, status) => {
+                    setPrivacyRequests((prev) =>
+                      prev.map((r) => (r.id === id ? { ...r, status } : r))
+                    );
+                    appendAudit('PRIVACY_REQUEST_UPDATED', 'privacyRequests', id, `Updated status to ${status}.`);
+                  }}
+                />
+              )}
+
+              {section === 'docs' && <BlueprintDocsView language={language} />}
+
+              {section === 'settings' && (
+                <SettingsView
+                  session={session}
+                  language={language}
+                  adminAccounts={adminAccounts}
+                  onAddAdmin={handleAddAdmin}
+                  onToggleAdminActive={handleToggleAdminActive}
+                  onSwitchPreviewRole={(role: UserRole, lga?: LgaName, ward?: string) => {
+                    setSession((prev) => ({
+                      ...prev,
+                      uid:
+                        role === 'super_admin'
+                          ? 'sample-chairman-uid'
+                          : role === 'treasurer'
+                          ? 'sample-treasurer-uid'
+                          : `sample-${role}-uid`,
+                      displayName:
+                        role === 'member'
+                          ? 'Abbubakar 2go (Member Preview)'
+                          : `${ROLE_LABELS[role].en} (Preview)`,
+                      role,
+                      assignedLga: lga,
+                      assignedWard: ward,
+                    }));
+                    setSection(role === 'member' ? 'member_home' : 'dashboard');
+                  }}
+                  onSeedSampleToFirestore={handleSeedFirestore}
+                  seedingMessage={seedingMessage}
+                />
+              )}
+            </>
+          )}
+        </main>
+      </div>
+
+      {/* Global Offline Connectivity Toast */}
+      <OfflineIndicator language={language} />
+
+      {/* Global Digital ID Card Modal */}
+      <IdCardModal
+        member={idCardMember}
+        language={language}
+        onClose={() => setIdCardMember(null)}
+      />
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <DzpfApp />
+    </ErrorBoundary>
+  );
+}

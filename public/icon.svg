@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="96" fill="#0B5345" />
+  <circle cx="256" cy="256" r="196" fill="none" stroke="#D4AC0D" stroke-width="14" />
+  <circle cx="256" cy="256" r="168" fill="#083F34" stroke="#D4AC0D" stroke-width="4" stroke-opacity="0.6" />
+  <path d="M256 122 L336 168 L336 270 C336 326 298 368 256 392 C214 368 176 326 176 270 L176 168 Z" fill="#0B5345" stroke="#D4AC0D" stroke-width="10" />
+  <text x="256" y="256" text-anchor="middle" font-family="sans-serif" font-size="76" font-weight="800" fill="#FBF3D5" letter-spacing="4">DZPF</text>
+  <text x="256" y="302" text-anchor="middle" font-family="sans-serif" font-size="24" font-weight="700" fill="#D4AC0D" letter-spacing="5">12 LGAs</text>
+</svg>

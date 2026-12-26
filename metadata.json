@@ -1,0 +1,6 @@
+{
+  "name": "Daura Zone Progressive Forum (DZPF)",
+  "description": "Secure bilingual (English & Hausa) community development, leadership directory, membership & ID card portal, finance tracker, document vault, and governance platform covering the 12 LGAs of Katsina North Senatorial District.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

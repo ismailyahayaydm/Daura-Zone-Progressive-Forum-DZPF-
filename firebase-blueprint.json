@@ -1,0 +1,284 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "User Account & RBAC Profile",
+      "description": "Trusted authorization record mapping Firebase Auth UID to DZPF role and geographic scope.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": {
+          "type": "string",
+          "enum": ["super_admin", "state_admin", "lga_admin", "ward_admin", "secretary", "treasurer", "member", "auditor"]
+        },
+        "assignedLga": { "type": "string", "maxLength": 64 },
+        "assignedWard": { "type": "string", "maxLength": 80 },
+        "twoFactorEnabled": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "twoFactorEnabled", "active", "createdAt", "updatedAt"]
+    },
+    "Member": {
+      "title": "DZPF Member (Operational Record)",
+      "description": "Non-sensitive membership roster record scoped by LGA and Ward.",
+      "type": "object",
+      "properties": {
+        "memberId": { "type": "string", "minLength": 6, "maxLength": 32, "pattern": "^DZPF/[A-Z]{2,3}/[0-9]{4}$" },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "gender": { "type": "string", "enum": ["Male", "Female"] },
+        "ageGroup": { "type": "string", "enum": ["Youth", "Adult"] },
+        "lga": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "ward": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "community": { "type": "string", "maxLength": 100 },
+        "occupation": { "type": "string", "maxLength": 100 },
+        "roleTitle": { "type": "string", "maxLength": 100 },
+        "membershipDate": { "type": "string", "maxLength": 32 },
+        "status": { "type": "string", "enum": ["Active", "Pending", "Suspended", "Rejected"] },
+        "suspensionReason": { "type": "string", "maxLength": 300 },
+        "photoUrl": { "type": "string", "maxLength": 400 },
+        "photoConsent": { "type": "boolean" },
+        "dataConsent": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["memberId", "fullName", "gender", "ageGroup", "lga", "ward", "status", "photoConsent", "dataConsent", "createdAt", "updatedAt"]
+    },
+    "MemberPrivate": {
+      "title": "Member Private PII Record",
+      "description": "Isolated PII sub-document (Split Collection Pattern). Never exposed to other members.",
+      "type": "object",
+      "properties": {
+        "memberDocId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "lga": { "type": "string", "maxLength": 64 },
+        "ward": { "type": "string", "maxLength": 80 },
+        "phone": { "type": "string", "maxLength": 24 },
+        "email": { "type": "string", "maxLength": 160 },
+        "ninLast4": { "type": "string", "maxLength": 16, "pattern": "^[0-9*•-]{0,16}$" },
+        "address": { "type": "string", "maxLength": 240 },
+        "bankName": { "type": "string", "maxLength": 80 },
+        "accountName": { "type": "string", "maxLength": 120 },
+        "accountNumberMasked": { "type": "string", "maxLength": 16, "pattern": "^[0-9*•-]{0,16}$" },
+        "payoutConsent": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["memberDocId", "lga", "ward", "phone", "updatedAt"]
+    },
+    "Leader": {
+      "title": "Leadership Directory Entry",
+      "description": "BoT, Advisory Council, Executive Committee (12), Kwamitoci Committees (5), LGA Coordinators, Ward Officials (Yandoma Ward), and Polling Unit Representatives.",
+      "type": "object",
+      "properties": {
+        "tier": {
+          "type": "string",
+          "enum": ["bot", "advisory", "zonal_exco", "committee", "lga_coordinator", "ward_official", "polling_unit"]
+        },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "position": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "committeeName": { "type": "string", "maxLength": 120 },
+        "lga": { "type": "string", "maxLength": 64 },
+        "ward": { "type": "string", "maxLength": 80 },
+        "term": { "type": "string", "maxLength": 40 },
+        "phone": { "type": "string", "maxLength": 24 },
+        "status": { "type": "string", "enum": ["Active", "Transition", "Emeritus", "Vacant"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["tier", "fullName", "position", "lga", "term", "status", "updatedAt"]
+    },
+    "FinanceRecord": {
+      "title": "Financial Transaction",
+      "description": "Income, dues, donations, grants, and expenses. Never stores PINs, OTPs, CVVs, or card numbers.",
+      "type": "object",
+      "properties": {
+        "receiptNo": { "type": "string", "minLength": 4, "maxLength": 40, "pattern": "^[A-Z0-9/\\-]+$" },
+        "type": { "type": "string", "enum": ["Income", "Expense"] },
+        "category": { "type": "string", "maxLength": 80 },
+        "amountNgn": { "type": "number" },
+        "lga": { "type": "string", "maxLength": 64 },
+        "payerOrPayee": { "type": "string", "maxLength": 120 },
+        "purpose": { "type": "string", "maxLength": 240 },
+        "paymentMethod": { "type": "string", "maxLength": 40 },
+        "providerReference": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["Confirmed", "PendingProvider", "Disputed", "Failed"] },
+        "approvedBy": { "type": "string", "maxLength": 120 },
+        "recordedByUid": { "type": "string", "maxLength": 128 },
+        "date": { "type": "string", "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["receiptNo", "type", "category", "amountNgn", "lga", "purpose", "status", "recordedByUid", "date", "createdAt"]
+    },
+    "FinanceApprovalRequest": {
+      "title": "Dual-Approval Bank / Payout Request",
+      "description": "Requires a second authorized approver distinct from proposer plus 2FA confirmation.",
+      "type": "object",
+      "properties": {
+        "requestType": { "type": "string", "enum": ["BankDetailUpdate", "MemberPayout", "LargeExpense"] },
+        "summary": { "type": "string", "maxLength": 240 },
+        "amountNgn": { "type": "number" },
+        "recipientMemberId": { "type": "string", "maxLength": 32 },
+        "recipientMemberName": { "type": "string", "maxLength": 120 },
+        "recipientBankMasked": { "type": "string", "maxLength": 120 },
+        "proposedByUid": { "type": "string", "maxLength": 128 },
+        "proposedByName": { "type": "string", "maxLength": 120 },
+        "approverUid": { "type": "string", "maxLength": 128 },
+        "approverName": { "type": "string", "maxLength": 120 },
+        "twoFactorConfirmed": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["Pending", "Approved", "Rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["requestType", "summary", "proposedByUid", "twoFactorConfirmed", "status", "createdAt", "updatedAt"]
+    },
+    "VaultDocument": {
+      "title": "Official Document / Letter / Minutes",
+      "description": "Constitution, Meeting Minutes, Letters, Invitations, and Certificates with unique ref number.",
+      "type": "object",
+      "properties": {
+        "refNumber": { "type": "string", "minLength": 4, "maxLength": 48, "pattern": "^[A-Z0-9/\\-]+$" },
+        "docType": { "type": "string", "enum": ["Constitution", "Minutes", "Letter", "Invitation", "Confirmation", "Certificate", "Report"] },
+        "language": { "type": "string", "enum": ["en", "ha"] },
+        "title": { "type": "string", "maxLength": 180 },
+        "body": { "type": "string", "maxLength": 20000 },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdByName": { "type": "string", "maxLength": 120 },
+        "adminApproved": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["refNumber", "docType", "language", "title", "body", "createdByUid", "adminApproved", "createdAt", "updatedAt"]
+    },
+    "EventItem": {
+      "title": "Event, Meeting & Attendance Record",
+      "description": "Scheduled Zonal or LGA meetings/events and community development projects.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 160 },
+        "eventType": { "type": "string", "enum": ["Meeting", "Townhall", "Project", "Training", "Summit"] },
+        "lga": { "type": "string", "maxLength": 64 },
+        "venue": { "type": "string", "maxLength": 160 },
+        "date": { "type": "string", "maxLength": 32 },
+        "agenda": { "type": "string", "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["Upcoming", "Ongoing", "Completed", "Cancelled"] },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "eventType", "lga", "venue", "date", "status", "createdByUid", "updatedAt"]
+    },
+    "Notice": {
+      "title": "Broadcast Notice",
+      "description": "Official notices scoped to All Members or specific LGA/Ward.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 160 },
+        "body": { "type": "string", "maxLength": 2000 },
+        "scopeLga": { "type": "string", "maxLength": 64 },
+        "scopeWard": { "type": "string", "maxLength": 80 },
+        "authorUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "body", "scopeLga", "authorUid", "createdAt"]
+    },
+    "Complaint": {
+      "title": "Confidential Complaint / Incident Report",
+      "description": "Strictly restricted access report visible only to reporter and Super Admin / designated officers.",
+      "type": "object",
+      "properties": {
+        "caseRef": { "type": "string", "maxLength": 32, "pattern": "^[A-Z0-9\\-]+$" },
+        "reporterUid": { "type": "string", "maxLength": 128 },
+        "subject": { "type": "string", "maxLength": 160 },
+        "category": { "type": "string", "maxLength": 60 },
+        "lga": { "type": "string", "maxLength": 64 },
+        "description": { "type": "string", "maxLength": 3000 },
+        "status": { "type": "string", "enum": ["Received", "UnderReview", "Resolved", "Closed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["caseRef", "reporterUid", "subject", "category", "lga", "description", "status", "createdAt", "updatedAt"]
+    },
+    "PrivacyRequest": {
+      "title": "NDPA Data Correction or Deletion Request",
+      "description": "Member-initiated request for personal data export, correction, or erasure.",
+      "type": "object",
+      "properties": {
+        "requesterUid": { "type": "string", "maxLength": 128 },
+        "memberId": { "type": "string", "maxLength": 32 },
+        "requestType": { "type": "string", "enum": ["Correction", "Deletion", "DataExport", "WithdrawConsent"] },
+        "details": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["Open", "InReview", "Completed", "Declined"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["requesterUid", "requestType", "details", "status", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "Immutable Audit Log Entry",
+      "description": "Append-only record of sensitive actions, exports, edits, and approvals. Updates and deletes are denied.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "actorName": { "type": "string", "maxLength": 120 },
+        "actorRole": { "type": "string", "maxLength": 40 },
+        "action": { "type": "string", "maxLength": 120 },
+        "targetCollection": { "type": "string", "maxLength": 64 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "summary": { "type": "string", "maxLength": 500 },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "actorName", "actorRole", "action", "targetCollection", "targetId", "summary", "timestamp"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Authoritative RBAC role & scope mapping per Firebase Auth UID."
+    },
+    "/members/{memberDocId}": {
+      "schema": { "$ref": "#/entities/Member" },
+      "description": "Operational DZPF member directory records."
+    },
+    "/members/{memberDocId}/private/info": {
+      "schema": { "$ref": "#/entities/MemberPrivate" },
+      "description": "Isolated PII sub-document (phone, email, masked NIN last-4, address)."
+    },
+    "/leaders/{leaderId}": {
+      "schema": { "$ref": "#/entities/Leader" },
+      "description": "DZPF leadership directory across BoT, Advisory, ExCo (15), Committees (4), LGA, and Ward."
+    },
+    "/finance/{txId}": {
+      "schema": { "$ref": "#/entities/FinanceRecord" },
+      "description": "Income, dues, grants, and expenses ledger."
+    },
+    "/financeApprovalRequests/{reqId}": {
+      "schema": { "$ref": "#/entities/FinanceApprovalRequest" },
+      "description": "Dual-approval requests for bank detail edits and payouts."
+    },
+    "/documents/{docId}": {
+      "schema": { "$ref": "#/entities/VaultDocument" },
+      "description": "Constitution, minutes, certificates, and generated official letters."
+    },
+    "/events/{eventId}": {
+      "schema": { "$ref": "#/entities/EventItem" },
+      "description": "Scheduled zonal/LGA meetings, townhalls, and community projects."
+    },
+    "/notices/{noticeId}": {
+      "schema": { "$ref": "#/entities/Notice" },
+      "description": "Organization announcements scoped by LGA/Ward."
+    },
+    "/complaints/{complaintId}": {
+      "schema": { "$ref": "#/entities/Complaint" },
+      "description": "Confidential complaints and incident reports."
+    },
+    "/privacyRequests/{reqId}": {
+      "schema": { "$ref": "#/entities/PrivacyRequest" },
+      "description": "NDPA data correction, export, and deletion requests."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Append-only immutable audit trail."
+    }
+  }
+}

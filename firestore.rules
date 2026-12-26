@@ -1,0 +1,513 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Pillar 1: Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ─── Primitive Security Helpers ───────────────────────────────────
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerified() && request.auth.token.email == 'ismailyahaya4real@gmail.com';
+    }
+
+    function userDocExists() {
+      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function callerData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function callerRole() {
+      return isBootstrappedAdmin()
+        ? 'super_admin'
+        : (userDocExists() && callerData().active == true ? callerData().role : 'none');
+    }
+
+    function isSuperAdmin() {
+      return isBootstrappedAdmin() || (isVerified() && callerRole() == 'super_admin');
+    }
+
+    function isStateAdmin() {
+      return isSuperAdmin() || (isVerified() && callerRole() == 'state_admin');
+    }
+
+    function isSecretary() {
+      return isStateAdmin() || (isVerified() && callerRole() == 'secretary');
+    }
+
+    function isTreasurer() {
+      return isStateAdmin() || (isVerified() && callerRole() == 'treasurer');
+    }
+
+    function isAuditor() {
+      return isVerified() && callerRole() == 'auditor';
+    }
+
+    function isLgaAdminFor(lga) {
+      return isVerified() && callerRole() == 'lga_admin' && userDocExists() && callerData().assignedLga == lga;
+    }
+
+    function isWardAdminFor(lga, ward) {
+      return isVerified() && callerRole() == 'ward_admin' && userDocExists()
+        && callerData().assignedLga == lga
+        && callerData().assignedWard == ward;
+    }
+
+    function canManageMemberScope(lga, ward) {
+      return isSecretary() || isLgaAdminFor(lga) || isWardAdminFor(lga, ward);
+    }
+
+    function canViewMemberScope(lga, ward) {
+      return canManageMemberScope(lga, ward) || isAuditor();
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    // ─── Validation Blueprints (Anti-Update-Gap) ───────────────────────
+    function isValidUserAccount(d) {
+      return d.keys().hasAll(['uid', 'email', 'displayName', 'role', 'twoFactorEnabled', 'active', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'assignedLga', 'assignedWard', 'twoFactorEnabled', 'active', 'createdAt', 'updatedAt'])
+        && isValidId(d.uid)
+        && d.email is string && d.email.size() <= 160
+        && d.displayName is string && d.displayName.size() >= 1 && d.displayName.size() <= 120
+        && d.role in ['super_admin', 'state_admin', 'lga_admin', 'ward_admin', 'secretary', 'treasurer', 'member', 'auditor']
+        && isOptionalString(d, 'assignedLga', 64)
+        && isOptionalString(d, 'assignedWard', 80)
+        && d.twoFactorEnabled is bool
+        && d.active is bool
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidMember(d) {
+      return d.keys().hasAll(['memberId', 'fullName', 'gender', 'ageGroup', 'lga', 'ward', 'status', 'photoConsent', 'dataConsent', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['memberId', 'ownerUid', 'fullName', 'gender', 'ageGroup', 'lga', 'ward', 'community', 'occupation', 'roleTitle', 'membershipDate', 'status', 'suspensionReason', 'photoUrl', 'photoConsent', 'dataConsent', 'createdAt', 'updatedAt'])
+        && d.memberId is string && d.memberId.size() >= 6 && d.memberId.size() <= 32 && d.memberId.matches('^DZPF/[A-Z]{2,3}/[0-9]{4}$')
+        && isOptionalString(d, 'ownerUid', 128)
+        && d.fullName is string && d.fullName.size() >= 2 && d.fullName.size() <= 120
+        && d.gender in ['Male', 'Female']
+        && d.ageGroup in ['Youth', 'Adult']
+        && d.lga is string && d.lga.size() >= 2 && d.lga.size() <= 64
+        && d.ward is string && d.ward.size() >= 2 && d.ward.size() <= 80
+        && isOptionalString(d, 'community', 100)
+        && isOptionalString(d, 'occupation', 100)
+        && isOptionalString(d, 'roleTitle', 100)
+        && isOptionalString(d, 'membershipDate', 32)
+        && d.status in ['Active', 'Pending', 'Suspended', 'Rejected']
+        && isOptionalString(d, 'suspensionReason', 300)
+        && isOptionalString(d, 'photoUrl', 400)
+        && d.photoConsent is bool
+        && d.dataConsent is bool
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidMemberPrivate(d) {
+      return d.keys().hasAll(['memberDocId', 'lga', 'ward', 'phone', 'updatedAt'])
+        && d.keys().hasOnly(['memberDocId', 'ownerUid', 'lga', 'ward', 'phone', 'email', 'ninLast4', 'address', 'bankName', 'accountName', 'accountNumberMasked', 'payoutConsent', 'updatedAt'])
+        && isValidId(d.memberDocId)
+        && isOptionalString(d, 'ownerUid', 128)
+        && d.lga is string && d.lga.size() <= 64
+        && d.ward is string && d.ward.size() <= 80
+        && d.phone is string && d.phone.size() <= 24
+        && isOptionalString(d, 'email', 160)
+        && (!( 'ninLast4' in d ) || (d.ninLast4 is string && d.ninLast4.size() <= 16 && d.ninLast4.matches('^[0-9*•-]{0,16}$')))
+        && isOptionalString(d, 'address', 240)
+        && isOptionalString(d, 'bankName', 80)
+        && isOptionalString(d, 'accountName', 120)
+        && (!( 'accountNumberMasked' in d ) || (d.accountNumberMasked is string && d.accountNumberMasked.size() <= 16 && d.accountNumberMasked.matches('^[0-9*•-]{0,16}$')))
+        && (!( 'payoutConsent' in d ) || d.payoutConsent is bool)
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidLeader(d) {
+      return d.keys().hasAll(['tier', 'fullName', 'position', 'lga', 'term', 'status', 'updatedAt'])
+        && d.keys().hasOnly(['tier', 'fullName', 'position', 'committeeName', 'lga', 'ward', 'term', 'phone', 'status', 'updatedAt'])
+        && d.tier in ['bot', 'advisory', 'zonal_exco', 'committee', 'lga_coordinator', 'ward_official', 'polling_unit']
+        && d.fullName is string && d.fullName.size() >= 2 && d.fullName.size() <= 120
+        && d.position is string && d.position.size() >= 2 && d.position.size() <= 120
+        && isOptionalString(d, 'committeeName', 120)
+        && d.lga is string && d.lga.size() <= 64
+        && isOptionalString(d, 'ward', 80)
+        && d.term is string && d.term.size() <= 40
+        && isOptionalString(d, 'phone', 24)
+        && d.status in ['Active', 'Transition', 'Emeritus', 'Vacant']
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidFinanceRecord(d) {
+      return d.keys().hasAll(['receiptNo', 'type', 'category', 'amountNgn', 'lga', 'purpose', 'status', 'recordedByUid', 'date', 'createdAt'])
+        && d.keys().hasOnly(['receiptNo', 'type', 'category', 'amountNgn', 'lga', 'payerOrPayee', 'purpose', 'paymentMethod', 'providerReference', 'status', 'approvedBy', 'recordedByUid', 'date', 'createdAt'])
+        && d.receiptNo is string && d.receiptNo.size() >= 4 && d.receiptNo.size() <= 40 && d.receiptNo.matches('^[A-Z0-9/\\-]+$')
+        && d.type in ['Income', 'Expense']
+        && d.category is string && d.category.size() <= 80
+        && d.amountNgn is number && d.amountNgn >= 0 && d.amountNgn <= 10000000000
+        && d.lga is string && d.lga.size() <= 64
+        && isOptionalString(d, 'payerOrPayee', 120)
+        && d.purpose is string && d.purpose.size() <= 240
+        && isOptionalString(d, 'paymentMethod', 40)
+        && isOptionalString(d, 'providerReference', 80)
+        && d.status in ['Confirmed', 'PendingProvider', 'Disputed', 'Failed']
+        && isOptionalString(d, 'approvedBy', 120)
+        && isValidId(d.recordedByUid)
+        && d.date is string && d.date.size() <= 32
+        && d.createdAt is timestamp;
+    }
+
+    function isValidFinanceApproval(d) {
+      return d.keys().hasAll(['requestType', 'summary', 'proposedByUid', 'twoFactorConfirmed', 'status', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['requestType', 'summary', 'amountNgn', 'recipientMemberId', 'recipientMemberName', 'recipientBankMasked', 'proposedByUid', 'proposedByName', 'approverUid', 'approverName', 'twoFactorConfirmed', 'status', 'createdAt', 'updatedAt'])
+        && d.requestType in ['BankDetailUpdate', 'MemberPayout', 'LargeExpense']
+        && d.summary is string && d.summary.size() <= 240
+        && (!('amountNgn' in d) || (d.amountNgn is number && d.amountNgn >= 0))
+        && isOptionalString(d, 'recipientMemberId', 32)
+        && isOptionalString(d, 'recipientMemberName', 120)
+        && isOptionalString(d, 'recipientBankMasked', 120)
+        && isValidId(d.proposedByUid)
+        && isOptionalString(d, 'proposedByName', 120)
+        && isOptionalString(d, 'approverUid', 128)
+        && isOptionalString(d, 'approverName', 120)
+        && d.twoFactorConfirmed is bool
+        && d.status in ['Pending', 'Approved', 'Rejected']
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidDocument(d) {
+      return d.keys().hasAll(['refNumber', 'docType', 'language', 'title', 'body', 'createdByUid', 'adminApproved', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['refNumber', 'docType', 'language', 'title', 'body', 'createdByUid', 'createdByName', 'adminApproved', 'createdAt', 'updatedAt'])
+        && d.refNumber is string && d.refNumber.size() >= 4 && d.refNumber.size() <= 48 && d.refNumber.matches('^[A-Z0-9/\\-]+$')
+        && d.docType in ['Constitution', 'Minutes', 'Letter', 'Invitation', 'Confirmation', 'Certificate', 'Report']
+        && d.language in ['en', 'ha']
+        && d.title is string && d.title.size() <= 180
+        && d.body is string && d.body.size() <= 20000
+        && isValidId(d.createdByUid)
+        && isOptionalString(d, 'createdByName', 120)
+        && d.adminApproved is bool
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidEvent(d) {
+      return d.keys().hasAll(['title', 'eventType', 'lga', 'venue', 'date', 'status', 'createdByUid', 'updatedAt'])
+        && d.keys().hasOnly(['title', 'eventType', 'lga', 'venue', 'date', 'agenda', 'status', 'createdByUid', 'updatedAt'])
+        && d.title is string && d.title.size() <= 160
+        && d.eventType in ['Meeting', 'Townhall', 'Project', 'Training', 'Summit']
+        && d.lga is string && d.lga.size() <= 64
+        && d.venue is string && d.venue.size() <= 160
+        && d.date is string && d.date.size() <= 32
+        && isOptionalString(d, 'agenda', 2000)
+        && d.status in ['Upcoming', 'Ongoing', 'Completed', 'Cancelled']
+        && isValidId(d.createdByUid)
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidNotice(d) {
+      return d.keys().hasAll(['title', 'body', 'scopeLga', 'authorUid', 'createdAt'])
+        && d.keys().hasOnly(['title', 'body', 'scopeLga', 'scopeWard', 'authorUid', 'createdAt'])
+        && d.title is string && d.title.size() <= 160
+        && d.body is string && d.body.size() <= 2000
+        && d.scopeLga is string && d.scopeLga.size() <= 64
+        && isOptionalString(d, 'scopeWard', 80)
+        && isValidId(d.authorUid)
+        && d.createdAt is timestamp;
+    }
+
+    function isValidComplaint(d) {
+      return d.keys().hasAll(['caseRef', 'reporterUid', 'subject', 'category', 'lga', 'description', 'status', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['caseRef', 'reporterUid', 'subject', 'category', 'lga', 'description', 'status', 'createdAt', 'updatedAt'])
+        && d.caseRef is string && d.caseRef.size() <= 32 && d.caseRef.matches('^[A-Z0-9\\-]+$')
+        && isValidId(d.reporterUid)
+        && d.subject is string && d.subject.size() <= 160
+        && d.category is string && d.category.size() <= 60
+        && d.lga is string && d.lga.size() <= 64
+        && d.description is string && d.description.size() <= 3000
+        && d.status in ['Received', 'UnderReview', 'Resolved', 'Closed']
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidPrivacyRequest(d) {
+      return d.keys().hasAll(['requesterUid', 'requestType', 'details', 'status', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['requesterUid', 'memberId', 'requestType', 'details', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(d.requesterUid)
+        && isOptionalString(d, 'memberId', 32)
+        && d.requestType in ['Correction', 'Deletion', 'DataExport', 'WithdrawConsent']
+        && d.details is string && d.details.size() <= 1000
+        && d.status in ['Open', 'InReview', 'Completed', 'Declined']
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(d) {
+      return d.keys().hasAll(['actorUid', 'actorName', 'actorRole', 'action', 'targetCollection', 'targetId', 'summary', 'timestamp'])
+        && d.keys().hasOnly(['actorUid', 'actorName', 'actorRole', 'action', 'targetCollection', 'targetId', 'summary', 'timestamp'])
+        && isValidId(d.actorUid)
+        && d.actorName is string && d.actorName.size() <= 120
+        && d.actorRole is string && d.actorRole.size() <= 40
+        && d.action is string && d.action.size() <= 120
+        && d.targetCollection is string && d.targetCollection.size() <= 64
+        && d.targetId is string && d.targetId.size() <= 128
+        && d.summary is string && d.summary.size() <= 500
+        && d.timestamp is timestamp;
+    }
+
+    // ─── /users/{userId} ───────────────────────────────────────────────
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isSignedIn() && (request.auth.uid == userId || isSuperAdmin() || isStateAdmin() || isAuditor());
+      allow list: if isSuperAdmin() || isStateAdmin() || isAuditor();
+
+      // Prevent self-assigned privileged roles on signup
+      allow create: if isValidId(userId) && isVerified() && isValidUserAccount(incoming())
+        && incoming().uid == userId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isSuperAdmin() ||
+          (request.auth.uid == userId && incoming().role == 'member' && incoming().active == true)
+        );
+
+      allow update: if isValidId(userId) && isVerified() && isValidUserAccount(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isSuperAdmin() ||
+          (request.auth.uid == userId && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'twoFactorEnabled', 'updatedAt']))
+        );
+
+      allow delete: if isValidId(userId) && isSuperAdmin();
+    }
+
+    // ─── /members/{memberDocId} ────────────────────────────────────────
+    match /members/{memberDocId} {
+      allow get: if isValidId(memberDocId) && isSignedIn() && (
+        existing().ownerUid == request.auth.uid ||
+        canViewMemberScope(existing().lga, existing().ward)
+      );
+      allow list: if isSignedIn() && (
+        isSecretary() || isAuditor() ||
+        existing().ownerUid == request.auth.uid ||
+        isLgaAdminFor(existing().lga) ||
+        isWardAdminFor(existing().lga, existing().ward)
+      );
+
+      allow create: if isValidId(memberDocId) && isVerified() && isValidMember(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().dataConsent == true
+        && (
+          canManageMemberScope(incoming().lga, incoming().ward) ||
+          (incoming().ownerUid == request.auth.uid && incoming().status == 'Pending')
+        );
+
+      allow update: if isValidId(memberDocId) && isVerified() && isValidMember(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().memberId == existing().memberId
+        && incoming().updatedAt == request.time
+        && (
+          canManageMemberScope(existing().lga, existing().ward) ||
+          (
+            existing().ownerUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['occupation', 'community', 'photoUrl', 'photoConsent', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(memberDocId) && isSuperAdmin();
+
+      // Split Collection PII Isolation
+      match /private/info {
+        allow get: if isValidId(memberDocId) && isSignedIn() && (
+          existing().ownerUid == request.auth.uid ||
+          canManageMemberScope(existing().lga, existing().ward)
+        );
+        allow list: if false;
+        allow create: if isValidId(memberDocId) && isVerified() && isValidMemberPrivate(incoming())
+          && incoming().memberDocId == memberDocId
+          && incoming().updatedAt == request.time
+          && (
+            canManageMemberScope(incoming().lga, incoming().ward) ||
+            incoming().ownerUid == request.auth.uid
+          );
+        allow update: if isValidId(memberDocId) && isVerified() && isValidMemberPrivate(incoming())
+          && incoming().memberDocId == existing().memberDocId
+          && incoming().updatedAt == request.time
+          && (
+            canManageMemberScope(existing().lga, existing().ward) ||
+            (existing().ownerUid == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['phone', 'email', 'address', 'bankName', 'accountName', 'accountNumberMasked', 'payoutConsent', 'updatedAt']))
+          );
+        allow delete: if isValidId(memberDocId) && isSuperAdmin();
+      }
+    }
+
+    // ─── /leaders/{leaderId} ───────────────────────────────────────────
+    match /leaders/{leaderId} {
+      allow get: if isValidId(leaderId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create, update: if isValidId(leaderId) && isVerified() && isValidLeader(incoming())
+        && incoming().updatedAt == request.time
+        && isSecretary();
+      allow delete: if isValidId(leaderId) && isSuperAdmin();
+    }
+
+    // ─── /finance/{txId} ───────────────────────────────────────────────
+    match /finance/{txId} {
+      allow get: if isValidId(txId) && isSignedIn() && (isTreasurer() || isAuditor() || isLgaAdminFor(existing().lga));
+      allow list: if isSignedIn() && (isTreasurer() || isAuditor() || isLgaAdminFor(existing().lga));
+      allow create: if isValidId(txId) && isVerified() && isValidFinanceRecord(incoming())
+        && incoming().recordedByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && isTreasurer();
+      allow update: if isValidId(txId) && isVerified() && isValidFinanceRecord(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().receiptNo == existing().receiptNo
+        && isTreasurer()
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'providerReference', 'approvedBy', 'purpose']);
+      allow delete: if false; // Financial ledger rows are never hard-deleted
+    }
+
+    // ─── /financeApprovalRequests/{reqId} ──────────────────────────────
+    match /financeApprovalRequests/{reqId} {
+      allow get: if isValidId(reqId) && isSignedIn() && (isTreasurer() || isAuditor());
+      allow list: if isSignedIn() && (isTreasurer() || isAuditor());
+      allow create: if isValidId(reqId) && isVerified() && isValidFinanceApproval(incoming())
+        && incoming().proposedByUid == request.auth.uid
+        && incoming().status == 'Pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isTreasurer();
+
+      // Dual-approval invariant + terminal state lock
+      allow update: if isValidId(reqId) && isVerified() && isValidFinanceApproval(incoming())
+        && existing().status == 'Pending'
+        && incoming().proposedByUid == existing().proposedByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().twoFactorConfirmed == true
+        && incoming().approverUid == request.auth.uid
+        && incoming().approverUid != existing().proposedByUid
+        && (isSuperAdmin() || isStateAdmin() || isTreasurer())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['approverUid', 'approverName', 'twoFactorConfirmed', 'status', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    // ─── /documents/{docId} ────────────────────────────────────────────
+    match /documents/{docId} {
+      allow get: if isValidId(docId) && isSignedIn() && (existing().adminApproved == true || isSecretary() || isAuditor());
+      allow list: if isSignedIn() && (existing().adminApproved == true || isSecretary() || isAuditor());
+      allow create: if isValidId(docId) && isVerified() && isValidDocument(incoming())
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isSecretary();
+      allow update: if isValidId(docId) && isVerified() && isValidDocument(incoming())
+        && incoming().refNumber == existing().refNumber
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isSecretary()
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'body', 'language', 'adminApproved', 'updatedAt']);
+      allow delete: if isValidId(docId) && isSuperAdmin();
+    }
+
+    // ─── /events/{eventId} ──────────────────────────────────────────────
+    match /events/{eventId} {
+      allow get: if isValidId(eventId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create, update: if isValidId(eventId) && isVerified() && isValidEvent(incoming())
+        && incoming().updatedAt == request.time
+        && (isSecretary() || isLgaAdminFor(incoming().lga));
+      allow delete: if isValidId(eventId) && isSuperAdmin();
+    }
+
+    // ─── /notices/{noticeId} ────────────────────────────────────────────
+    match /notices/{noticeId} {
+      allow get: if isValidId(noticeId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isValidId(noticeId) && isVerified() && isValidNotice(incoming())
+        && incoming().authorUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && (isSecretary() || isLgaAdminFor(incoming().scopeLga));
+      allow update: if false;
+      allow delete: if isValidId(noticeId) && isSuperAdmin();
+    }
+
+    // ─── /complaints/{complaintId} ──────────────────────────────────────
+    match /complaints/{complaintId} {
+      allow get: if isValidId(complaintId) && isSignedIn() && (existing().reporterUid == request.auth.uid || isSuperAdmin());
+      allow list: if isSignedIn() && (existing().reporterUid == request.auth.uid || isSuperAdmin());
+      allow create: if isValidId(complaintId) && isVerified() && isValidComplaint(incoming())
+        && incoming().reporterUid == request.auth.uid
+        && incoming().status == 'Received'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(complaintId) && isVerified() && isValidComplaint(incoming())
+        && isSuperAdmin()
+        && incoming().reporterUid == existing().reporterUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // ─── /privacyRequests/{reqId} ──────────────────────────────────────
+    match /privacyRequests/{reqId} {
+      allow get: if isValidId(reqId) && isSignedIn() && (existing().requesterUid == request.auth.uid || isSuperAdmin() || isSecretary() || isAuditor());
+      allow list: if isSignedIn() && (existing().requesterUid == request.auth.uid || isSuperAdmin() || isSecretary() || isAuditor());
+      allow create: if isValidId(reqId) && isVerified() && isValidPrivacyRequest(incoming())
+        && incoming().requesterUid == request.auth.uid
+        && incoming().status == 'Open'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(reqId) && isVerified() && isValidPrivacyRequest(incoming())
+        && (isSuperAdmin() || isSecretary())
+        && incoming().requesterUid == existing().requesterUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // ─── /auditLogs/{logId} (Append-Only Immutable) ────────────────────
+    match /auditLogs/{logId} {
+      allow get: if isValidId(logId) && isSignedIn() && (isSuperAdmin() || isStateAdmin() || isAuditor());
+      allow list: if isSignedIn() && (isSuperAdmin() || isStateAdmin() || isAuditor());
+      allow create: if isValidId(logId) && isVerified() && isValidAuditLog(incoming())
+        && incoming().actorUid == request.auth.uid
+        && incoming().timestamp == request.time;
+      allow update, delete: if false;
+    }
+
+    // Startup health check doc
+    match /test/connection {
+      allow get: if true;
+      allow write: if false;
+    }
+  }
+}
