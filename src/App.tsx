@@ -1310,6 +1310,17 @@ function DzpfApp() {
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
           {!authReady ? (
             <div className="py-16 text-center text-sm text-[#52635D]">Loading portal...</div>
+          ) : isMemberMode && section === 'documents' ? (
+            <DocumentsView
+              key="member-docs-readonly"
+              documents={documents}
+              members={activeMemberSelf ? [activeMemberSelf] : []}
+              session={session}
+              language={language}
+              initialTab="constitution"
+              onAddDocument={handleAddDocument}
+              onBack={() => setSection('member_home')}
+            />
           ) : isMemberMode ? (
             <MemberPortalView
               section={section}
@@ -1728,6 +1739,7 @@ function DzpfApp() {
                       : 'constitution'
                   }
                   onAddDocument={handleAddDocument}
+                  onBack={isMemberMode ? () => setSection('member_home') : undefined}
                 />
               )}
 

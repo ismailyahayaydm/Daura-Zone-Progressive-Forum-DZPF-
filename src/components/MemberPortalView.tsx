@@ -19,6 +19,7 @@ import {
   Upload,
   Clock,
   XCircle,
+  ArrowLeft,
 } from 'lucide-react';
 import type {
   AppSection,
@@ -311,6 +312,17 @@ export function MemberPortalView({
     </footer>
   );
 
+  const renderBackToPortalButton = () => (
+    <button
+      type="button"
+      onClick={() => onNavigate('member_home')}
+      className="no-print inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#0B5345] bg-[#EAF2EF] border border-[#0B5345]/25 rounded-lg hover:bg-[#d7e8e1] cursor-pointer"
+    >
+      <ArrowLeft className="w-3.5 h-3.5" />
+      {language === 'ha' ? 'Koma Baya' : 'Back to Portal'}
+    </button>
+  );
+
   /* ─── Auth Gate for Personal Profile / ID Card / Bank / Dues / Reports when Signed Out ───── */
   if (
     !session.isLiveAuth &&
@@ -323,6 +335,7 @@ export function MemberPortalView({
   ) {
     return (
       <div className="max-w-4xl space-y-6">
+        <div>{renderBackToPortalButton()}</div>
         <div className="max-w-lg bg-white border border-[#DCE3E0] rounded-xl p-6 space-y-4">
           <div className="flex items-center gap-2.5 text-[#0B5345]">
             <Lock className="w-5 h-5" />
@@ -335,14 +348,23 @@ export function MemberPortalView({
               ? 'Da fatan za ka shiga da asusun Google dinka domin duba bayananka, sabunta asusun banki, neman katin ID, duba tarihin biya, ko aiko da saƙon sirri.'
               : 'Please sign in with your Google account to view your personal profile, upload your photo and request your ID card, link your bank account, check dues, or submit a private request.'}
           </p>
-          <button
-            type="button"
-            onClick={onSignIn}
-            className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#0B5345] text-white text-sm font-semibold rounded-lg hover:bg-[#07382F] cursor-pointer"
-          >
-            <LogIn className="w-4 h-4" />
-            {language === 'ha' ? 'Shiga da Google' : 'Sign In with Google'}
-          </button>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={onSignIn}
+              className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#0B5345] text-white text-sm font-semibold rounded-lg hover:bg-[#07382F] cursor-pointer"
+            >
+              <LogIn className="w-4 h-4" />
+              {language === 'ha' ? 'Shiga da Google' : 'Sign In with Google'}
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('member_home')}
+              className="px-4 py-2.5 text-sm font-medium text-[#52635D] border border-[#DCE3E0] rounded-lg hover:bg-[#F4F6F5] cursor-pointer"
+            >
+              {language === 'ha' ? 'Soke' : 'Cancel'}
+            </button>
+          </div>
         </div>
         {renderDeveloperFooter()}
       </div>
@@ -353,6 +375,7 @@ export function MemberPortalView({
   if (section === 'member_profile') {
     return (
       <div className="space-y-6 max-w-2xl">
+        <div>{renderBackToPortalButton()}</div>
         <div>
           <h2 className="text-2xl font-bold text-[#0F1E1A]">
             {language === 'ha' ? 'Sabunta Bayanaina' : 'My Profile'}
@@ -448,12 +471,19 @@ export function MemberPortalView({
             </label>
           </div>
 
-          <div className="flex items-center gap-3 pt-1">
+          <div className="flex flex-wrap items-center gap-3 pt-1">
             <button
               type="submit"
               className="px-4 py-2 bg-[#0B5345] text-white text-sm font-semibold rounded-lg hover:bg-[#07382F] cursor-pointer"
             >
               {language === 'ha' ? 'Ajiye Bayani' : 'Save My Profile'}
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('member_home')}
+              className="px-4 py-2 text-sm font-medium text-[#52635D] border border-[#DCE3E0] rounded-lg hover:bg-[#F4F6F5] cursor-pointer"
+            >
+              {language === 'ha' ? 'Soke' : 'Cancel'}
             </button>
             {profileSaved && (
               <span className="text-xs font-medium text-[#0B5345]">
@@ -484,6 +514,7 @@ export function MemberPortalView({
 
     return (
       <div className="space-y-6 max-w-4xl">
+        <div className="no-print">{renderBackToPortalButton()}</div>
         <div className="no-print flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-2xl font-bold text-[#0F1E1A]">
@@ -670,12 +701,21 @@ export function MemberPortalView({
             </div>
             {idPhotoError && <p className="text-xs text-red-700">{idPhotoError}</p>}
             {idRequestSentMsg && <p className="text-xs font-semibold text-[#0B5345]">{idRequestSentMsg}</p>}
-            <button
-              type="submit"
-              className="px-4 py-2 bg-[#0B5345] text-white text-sm font-semibold rounded-lg hover:bg-[#07382F] cursor-pointer"
-            >
-              Submit &amp; Request Admin ID Approval
-            </button>
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="submit"
+                className="px-4 py-2 bg-[#0B5345] text-white text-sm font-semibold rounded-lg hover:bg-[#07382F] cursor-pointer"
+              >
+                Submit &amp; Request Admin ID Approval
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('member_home')}
+                className="px-4 py-2 text-sm font-medium text-[#52635D] border border-[#DCE3E0] rounded-lg hover:bg-[#F4F6F5] cursor-pointer"
+              >
+                {language === 'ha' ? 'Soke' : 'Cancel'}
+              </button>
+            </div>
           </form>
         ) : (
           <>
@@ -845,6 +885,7 @@ export function MemberPortalView({
   if (section === 'member_bank') {
     return (
       <div className="space-y-6 max-w-2xl">
+        <div>{renderBackToPortalButton()}</div>
         <div>
           <h2 className="text-2xl font-bold text-[#0F1E1A]">
             {language === 'ha' ? 'Bayanin Bankina' : 'My Bank Details (All Nigerian Banks)'}
@@ -973,6 +1014,13 @@ export function MemberPortalView({
             >
               Save &amp; Link Bank Details
             </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('member_home')}
+              className="px-4 py-2 text-sm font-medium text-[#52635D] border border-[#DCE3E0] rounded-lg hover:bg-[#F4F6F5] cursor-pointer"
+            >
+              {language === 'ha' ? 'Soke' : 'Cancel'}
+            </button>
             {bankSaved && (
               <span className="text-xs font-medium text-[#0B5345]">
                 Bank details saved securely and linked to DZPF payouts.
@@ -993,6 +1041,7 @@ export function MemberPortalView({
 
     return (
       <div className="space-y-6 max-w-4xl">
+        <div>{renderBackToPortalButton()}</div>
         <div>
           <h2 className="text-2xl font-bold text-[#0F1E1A]">
             {language === 'ha' ? 'Gudummawa da Biyan Haƙƙi' : 'My Contributions & Payouts'}
@@ -1097,6 +1146,7 @@ export function MemberPortalView({
   if (section === 'member_events') {
     return (
       <div className="space-y-6 max-w-4xl">
+        <div>{renderBackToPortalButton()}</div>
         <div>
           <h2 className="text-2xl font-bold text-[#0F1E1A]">
             {language === 'ha' ? 'Taruka Masu Zuwa' : 'Events & Meetings'}
@@ -1139,6 +1189,7 @@ export function MemberPortalView({
   if (section === 'notices') {
     return (
       <div className="space-y-6 max-w-3xl">
+        <div>{renderBackToPortalButton()}</div>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-2xl font-bold text-[#0F1E1A]">
@@ -1178,6 +1229,7 @@ export function MemberPortalView({
   if (section === 'member_complaints') {
     return (
       <div className="space-y-6 max-w-3xl">
+        <div>{renderBackToPortalButton()}</div>
         <div>
           <h2 className="text-2xl font-bold text-[#0F1E1A]">
             {language === 'ha' ? 'Ƙorafi na Sirri' : 'Confidential Complaint'}
@@ -1237,25 +1289,34 @@ export function MemberPortalView({
               className="w-full px-3 py-2 text-sm border border-[#DCE3E0] rounded-lg"
             />
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              if (!cSubject.trim() || !cDesc.trim()) return;
-              onAddComplaint({
-                subject: cSubject.trim(),
-                category: cCategory,
-                lga: cLga,
-                description: cDesc.trim(),
-              });
-              setCSubject('');
-              setCDesc('');
-              setCDone(true);
-              setTimeout(() => setCDone(false), 3500);
-            }}
-            className="px-4 py-2 bg-[#0B5345] text-white text-sm font-semibold rounded-lg hover:bg-[#07382F] cursor-pointer"
-          >
-            Submit Confidentially
-          </button>
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                if (!cSubject.trim() || !cDesc.trim()) return;
+                onAddComplaint({
+                  subject: cSubject.trim(),
+                  category: cCategory,
+                  lga: cLga,
+                  description: cDesc.trim(),
+                });
+                setCSubject('');
+                setCDesc('');
+                setCDone(true);
+                setTimeout(() => setCDone(false), 3500);
+              }}
+              className="px-4 py-2 bg-[#0B5345] text-white text-sm font-semibold rounded-lg hover:bg-[#07382F] cursor-pointer"
+            >
+              Submit Confidentially
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('member_home')}
+              className="px-4 py-2 text-sm font-medium text-[#52635D] border border-[#DCE3E0] rounded-lg hover:bg-[#F4F6F5] cursor-pointer"
+            >
+              {language === 'ha' ? 'Soke' : 'Cancel'}
+            </button>
+          </div>
           {cDone && (
             <p className="text-xs font-medium text-[#0B5345]">
               Report submitted privately to the forum leadership.
@@ -1289,6 +1350,7 @@ export function MemberPortalView({
   if (section === 'member_privacy') {
     return (
       <div className="space-y-6 max-w-2xl">
+        <div>{renderBackToPortalButton()}</div>
         <div>
           <h2 className="text-2xl font-bold text-[#0F1E1A]">
             {language === 'ha' ? 'Sirri da Yarjejeniya' : 'Privacy & Consent'}
@@ -1327,25 +1389,34 @@ export function MemberPortalView({
               className="w-full px-3 py-2 text-sm border border-[#DCE3E0] rounded-lg"
             />
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              if (!privacyDetails.trim()) return;
-              onSubmitPrivacyRequest({
-                requesterUid: session.uid,
-                memberId: member?.memberId || 'UNLINKED',
-                memberName: member?.fullName || session.displayName,
-                requestType: privacyType,
-                details: privacyDetails.trim(),
-              });
-              setPrivacyDetails('');
-              setPrivacyDone(true);
-              setTimeout(() => setPrivacyDone(false), 3500);
-            }}
-            className="px-4 py-2 bg-[#0B5345] text-white text-sm font-semibold rounded-lg hover:bg-[#07382F] cursor-pointer"
-          >
-            Submit Privacy Request
-          </button>
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                if (!privacyDetails.trim()) return;
+                onSubmitPrivacyRequest({
+                  requesterUid: session.uid,
+                  memberId: member?.memberId || 'UNLINKED',
+                  memberName: member?.fullName || session.displayName,
+                  requestType: privacyType,
+                  details: privacyDetails.trim(),
+                });
+                setPrivacyDetails('');
+                setPrivacyDone(true);
+                setTimeout(() => setPrivacyDone(false), 3500);
+              }}
+              className="px-4 py-2 bg-[#0B5345] text-white text-sm font-semibold rounded-lg hover:bg-[#07382F] cursor-pointer"
+            >
+              Submit Privacy Request
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('member_home')}
+              className="px-4 py-2 text-sm font-medium text-[#52635D] border border-[#DCE3E0] rounded-lg hover:bg-[#F4F6F5] cursor-pointer"
+            >
+              {language === 'ha' ? 'Soke' : 'Cancel'}
+            </button>
+          </div>
           {privacyDone && (
             <p className="text-xs font-medium text-[#0B5345]">
               Your privacy request has been submitted for review.

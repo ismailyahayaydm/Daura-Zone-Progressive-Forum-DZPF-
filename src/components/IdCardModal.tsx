@@ -642,23 +642,34 @@ export function IdCardModal({ member, language, onClose }: IdCardModalProps) {
   };
 
   return (
-    <div className="print-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto">
-      <div className="print-surface bg-white rounded-xl max-w-4xl w-full p-6 border border-[#DCE3E0] shadow-xl">
+    <div className="print-modal-backdrop fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-black/50 p-3 sm:p-4 overflow-y-auto">
+      <div className="print-surface my-auto bg-white rounded-xl max-w-4xl w-full p-4 sm:p-6 border border-[#DCE3E0] shadow-xl max-h-[94vh] overflow-y-auto">
         {/* Modal Header (hidden on print) */}
-        <div className="no-print flex flex-wrap items-center justify-between gap-4 pb-4 mb-6 border-b border-[#DCE3E0]">
-          <div>
-            <h3 className="text-lg font-bold text-[#0F1E1A]">{copy.idCard.title}</h3>
-            <p className="text-xs text-[#52635D]">
-              {member.fullName} · <span className="font-mono">{member.memberId}</span>
-              {member.roleTitle ? ` · ${member.roleTitle}` : ''}
-            </p>
+        <div className="no-print space-y-3 pb-4 mb-5 border-b border-[#DCE3E0]">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h3 className="text-base sm:text-lg font-bold text-[#0F1E1A]">{copy.idCard.title}</h3>
+              <p className="text-xs text-[#52635D]">
+                {member.fullName} · <span className="font-mono">{member.memberId}</span>
+                {member.roleTitle ? ` · ${member.roleTitle}` : ''}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={copy.actions.close}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#52635D] bg-[#F4F6F5] hover:text-[#0F1E1A] hover:bg-[#E6ECE9] rounded-lg transition-colors shrink-0 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+              <span>{copy.actions.cancel}</span>
+            </button>
           </div>
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={handleDownloadPhone}
               disabled={downloading}
-              className="inline-flex items-center gap-2 px-3.5 py-2 border border-[#0B5345] bg-[#EAF2EF] text-[#0B5345] text-sm font-semibold rounded-lg hover:bg-[#d7e8e1] transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
+              className="inline-flex items-center gap-2 px-3.5 py-2 border border-[#0B5345] bg-[#EAF2EF] text-[#0B5345] text-xs sm:text-sm font-semibold rounded-lg hover:bg-[#d7e8e1] transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
             >
               <Download className="w-4 h-4" />
               {downloading ? 'Preparing...' : 'Download to Phone'}
@@ -666,27 +677,28 @@ export function IdCardModal({ member, language, onClose }: IdCardModalProps) {
             <button
               type="button"
               onClick={() => window.print()}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-[#0B5345] text-white text-sm font-medium rounded-lg hover:bg-[#07382F] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-2 px-4 py-2 bg-[#0B5345] text-white text-xs sm:text-sm font-medium rounded-lg hover:bg-[#07382F] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Printer className="w-4 h-4" />
               {copy.actions.printPdf}
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label={copy.actions.close}
-              className="p-2 text-[#52635D] hover:text-[#0F1E1A] rounded-lg hover:bg-[#F4F6F5] transition-colors cursor-pointer"
-            >
-              <X className="w-5 h-5" />
             </button>
           </div>
         </div>
 
         <OfficialIdCardFaces member={member} language={language} qrDataUrl={qrDataUrl} />
 
-        <p className="no-print text-[11px] text-[#52635D] mt-4">
-          Authorized Signatories: Coordinator Ismail Yahaya &amp; Secretary General Babangida Aliyu. Raw NIN is masked for NDPA protection.
-        </p>
+        <div className="no-print mt-5 pt-4 border-t border-[#DCE3E0] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <p className="text-[11px] text-[#52635D]">
+            Authorized Signatories: Coordinator Ismail Yahaya &amp; Secretary General Babangida Aliyu. Raw NIN is masked for NDPA protection.
+          </p>
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-4 py-2 text-xs sm:text-sm font-semibold text-[#0F1E1A] bg-[#F4F6F5] border border-[#DCE3E0] rounded-lg hover:bg-[#E6ECE9] whitespace-nowrap cursor-pointer"
+          >
+            {language === 'ha' ? 'Koma Baya / Soke' : 'Back / Cancel'}
+          </button>
+        </div>
       </div>
     </div>
   );

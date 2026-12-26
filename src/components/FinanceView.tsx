@@ -855,8 +855,8 @@ export function FinanceView({
 
       {/* Printable Official Receipt Modal */}
       {receiptTx && (
-        <div className="print-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="print-surface bg-white border-2 border-[#0B5345] rounded-xl max-w-lg w-full p-6 space-y-5 shadow-xl">
+        <div className="print-modal-backdrop fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-black/50 p-4 overflow-y-auto">
+          <div className="print-surface my-auto bg-white border-2 border-[#0B5345] rounded-xl max-w-lg w-full p-6 space-y-5 shadow-xl max-h-[92vh] overflow-y-auto">
             <div className="flex items-start justify-between border-b-2 border-[#D4AC0D] pb-4">
               <div className="flex items-center gap-3">
                 <img
@@ -871,8 +871,10 @@ export function FinanceView({
                 </div>
               </div>
               <button
+                type="button"
                 onClick={() => setReceiptTx(null)}
-                className="no-print p-1.5 text-[#52635D] hover:text-[#0F1E1A]"
+                aria-label={copy.actions.close}
+                className="no-print p-1.5 text-[#52635D] hover:text-[#0F1E1A] cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -918,15 +920,25 @@ export function FinanceView({
               </span>
             </div>
 
-            <div className="text-xs text-[#52635D] flex items-center justify-between pt-2 border-t border-[#DCE3E0]">
+            <div className="text-xs text-[#52635D] flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#DCE3E0]">
               <span>Authorized by: {receiptTx.approvedBy}</span>
-              <button
-                onClick={() => window.print()}
-                className="no-print inline-flex items-center gap-1.5 px-4 py-2 bg-[#0B5345] text-white font-medium rounded-lg hover:bg-[#07382F]"
-              >
-                <Printer className="w-4 h-4" />
-                Print Receipt
-              </button>
+              <div className="no-print flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setReceiptTx(null)}
+                  className="px-3.5 py-2 text-xs font-semibold text-[#52635D] border border-[#DCE3E0] rounded-lg hover:bg-[#F4F6F5] cursor-pointer"
+                >
+                  {copy.actions.cancel}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#0B5345] text-white font-medium rounded-lg hover:bg-[#07382F] cursor-pointer"
+                >
+                  <Printer className="w-4 h-4" />
+                  Print Receipt
+                </button>
+              </div>
             </div>
           </div>
         </div>

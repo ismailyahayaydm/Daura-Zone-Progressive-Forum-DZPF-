@@ -17,6 +17,7 @@ import {
   Copy,
   CheckCircle2,
   FolderOpen,
+  ArrowLeft,
 } from 'lucide-react';
 import type {
   DocumentType,
@@ -97,6 +98,7 @@ interface DocumentsViewProps {
   language: Language;
   initialTab?: 'constitution' | 'minutes' | 'letterhead' | 'vip' | 'certificates';
   onAddDocument: (doc: Omit<VaultDocument, 'id' | 'createdAt' | 'version'>) => void;
+  onBack?: () => void;
 }
 
 export function DocumentsView({
@@ -106,6 +108,7 @@ export function DocumentsView({
   language,
   initialTab = 'letterhead',
   onAddDocument,
+  onBack,
 }: DocumentsViewProps) {
   const copy = t(language);
   const canManage = canPerformAction(session, 'manage_documents');
@@ -371,6 +374,18 @@ export function DocumentsView({
 
   return (
     <div className="space-y-6">
+      {onBack && (
+        <div className="no-print">
+          <button
+            type="button"
+            onClick={onBack}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#0B5345] bg-[#EAF2EF] border border-[#0B5345]/25 rounded-lg hover:bg-[#d7e8e1] cursor-pointer"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            {language === 'ha' ? 'Koma Baya' : 'Back to Portal'}
+          </button>
+        </div>
+      )}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="text-2xl font-bold text-[#0F1E1A]">

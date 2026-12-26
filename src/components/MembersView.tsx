@@ -13,6 +13,7 @@ import {
   Send,
   Landmark,
   Clock,
+  X,
 } from 'lucide-react';
 import type {
   FinanceRecord,
@@ -1064,12 +1065,12 @@ export function MembersView({
 
       {/* Add / Apply Member Modal */}
       {showAdd && (
-        <div className="no-print fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 overflow-y-auto">
+        <div className="no-print fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-black/45 p-3 sm:p-4 overflow-y-auto">
           <form
             onSubmit={handleCreateMember}
-            className="bg-white border border-[#DCE3E0] rounded-xl max-w-xl w-full p-6 space-y-4 shadow-xl my-8"
+            className="my-auto bg-white border border-[#DCE3E0] rounded-xl max-w-xl w-full p-5 sm:p-6 space-y-4 shadow-xl max-h-[92vh] overflow-y-auto"
           >
-            <div className="flex items-center justify-between border-b border-[#DCE3E0] pb-3">
+            <div className="flex items-start justify-between gap-3 border-b border-[#DCE3E0] pb-3">
               <div>
                 <h3 className="text-lg font-bold text-[#0F1E1A]">
                   {session.role === 'member' ? 'Membership Application Form' : 'Register New DZPF Member'}
@@ -1078,6 +1079,14 @@ export function MembersView({
                   Auto-ID Preview: <span className="font-mono text-[#0B5345]">{generateMemberId(form.lga, members.length + 1)}</span>
                 </p>
               </div>
+              <button
+                type="button"
+                onClick={() => setShowAdd(false)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-[#52635D] bg-[#F4F6F5] rounded-lg hover:bg-[#E6ECE9] cursor-pointer shrink-0"
+              >
+                <X className="w-3.5 h-3.5" />
+                {copy.actions.cancel}
+              </button>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
@@ -1347,19 +1356,32 @@ export function MembersView({
 
       {/* Member Bank Details Linking Modal */}
       {bankTarget && (
-        <div className="no-print fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 overflow-y-auto">
+        <div className="no-print fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-black/45 p-3 sm:p-4 overflow-y-auto">
           <form
             onSubmit={handleSaveMemberBank}
-            className="bg-white border border-[#DCE3E0] rounded-xl max-w-md w-full p-6 space-y-4 shadow-xl"
+            className="my-auto bg-white border border-[#DCE3E0] rounded-xl max-w-md w-full p-5 sm:p-6 space-y-4 shadow-xl max-h-[92vh] overflow-y-auto"
           >
-            <div>
-              <h3 className="text-lg font-bold text-[#0F1E1A] flex items-center gap-2">
-                <Landmark className="w-5 h-5 text-[#0B5345]" />
-                Link Member Bank Details
-              </h3>
-              <p className="text-xs text-[#52635D] mt-0.5">
-                {bankTarget.fullName} ({bankTarget.memberId}) · Masked NUBAN only
-              </p>
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-lg font-bold text-[#0F1E1A] flex items-center gap-2">
+                  <Landmark className="w-5 h-5 text-[#0B5345]" />
+                  Link Member Bank Details
+                </h3>
+                <p className="text-xs text-[#52635D] mt-0.5">
+                  {bankTarget.fullName} ({bankTarget.memberId}) · Masked NUBAN only
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setBankTarget(null);
+                  setBankProceedSend(false);
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-[#52635D] bg-[#F4F6F5] rounded-lg hover:bg-[#E6ECE9] cursor-pointer shrink-0"
+              >
+                <X className="w-3.5 h-3.5" />
+                {copy.actions.cancel}
+              </button>
             </div>
 
             <div className="space-y-3 text-xs">
