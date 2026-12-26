@@ -75,6 +75,7 @@ import {
   canPerformAction,
   filterMembersByRoleScope,
   formatNgn,
+  generateMemberId,
   isAdminRole,
   validateDualApproval,
 } from './lib/dzpfUtils.ts';
@@ -102,7 +103,11 @@ import { LeadershipView } from './components/LeadershipView.tsx';
 import { MembersView } from './components/MembersView.tsx';
 import { FinanceView } from './components/FinanceView.tsx';
 import { DocumentsView } from './components/DocumentsView.tsx';
-import { MemberPortalView, type MemberSelfProfileUpdate } from './components/MemberPortalView.tsx';
+import {
+  MemberPortalView,
+  type MemberSelfProfileUpdate,
+  type NewMemberIdSubmission,
+} from './components/MemberPortalView.tsx';
 import {
   OfflineIndicator,
   PWAInstallButton,
@@ -210,9 +215,13 @@ function DzpfApp() {
   const [adminAccounts, setAdminAccounts] = useState<AdminAccount[]>(() =>
     loadCached('admins', INITIAL_ADMIN_ACCOUNTS)
   );
-  const [finance, setFinance] = useState<FinanceRecord[]>(INITIAL_FINANCE);
+  const [finance, setFinance] = useState<FinanceRecord[]>(() =>
+    loadCached('finance', INITIAL_FINANCE)
+  );
   const [bankAccount] = useState<BankAccountMasked>(INITIAL_BANK_ACCOUNT);
-  const [approvals, setApprovals] = useState<FinanceApprovalRequest[]>(INITIAL_APPROVAL_REQUESTS);
+  const [approvals, setApprovals] = useState<FinanceApprovalRequest[]>(() =>
+    loadCached('approvals', INITIAL_APPROVAL_REQUESTS)
+  );
   const [documents, setDocuments] = useState<VaultDocument[]>(() =>
     loadCached('documents', INITIAL_DOCUMENTS)
   );
@@ -220,15 +229,20 @@ function DzpfApp() {
   const [notices, setNotices] = useState<NoticeRecord[]>(() =>
     loadCached('notices', INITIAL_NOTICES)
   );
-  const [complaints, setComplaints] = useState<ComplaintRecord[]>(INITIAL_COMPLAINTS);
-  const [privacyRequests, setPrivacyRequests] = useState<PrivacyRequestRecord[]>(
-    INITIAL_PRIVACY_REQUESTS
+  const [complaints, setComplaints] = useState<ComplaintRecord[]>(() =>
+    loadCached('complaints', INITIAL_COMPLAINTS)
   );
-  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>(INITIAL_AUDIT_LOGS);
+  const [privacyRequests, setPrivacyRequests] = useState<PrivacyRequestRecord[]>(() =>
+    loadCached('privacyRequests', INITIAL_PRIVACY_REQUESTS)
+  );
+  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>(() =>
+    loadCached('auditLogs', INITIAL_AUDIT_LOGS)
+  );
 
   const [idCardMember, setIdCardMember] = useState<MemberRecord | null>(null);
   const [quickOpenAddMember, setQuickOpenAddMember] = useState(false);
   const [quickOpenMemberBankTab, setQuickOpenMemberBankTab] = useState(false);
+  const [quickOpenIdApprovalsTab, setQuickOpenIdApprovalsTab] = useState(false);
   const [quickOpenAddFinance, setQuickOpenAddFinance] = useState(false);
   const [payoutMemberTargetId, setPayoutMemberTargetId] = useState('');
   const [seedingMessage, setSeedingMessage] = useState('');
@@ -253,14 +267,19 @@ function DzpfApp() {
     adminAccountsRef.current = adminAccounts;
   }, [adminAccounts]);
 
-  // Persist safe non-sensitive cache for offline support
+  // Persist safe non-sensitive cache for complete offline support
   useEffect(() => saveCached('lang', language), [language]);
   useEffect(() => saveCached('members', members), [members]);
   useEffect(() => saveCached('leaders', leaders), [leaders]);
   useEffect(() => saveCached('admins', adminAccounts), [adminAccounts]);
+  useEffect(() => saveCached('finance', finance), [finance]);
+  useEffect(() => saveCached('approvals', approvals), [approvals]);
   useEffect(() => saveCached('documents', documents), [documents]);
   useEffect(() => saveCached('events', events), [events]);
   useEffect(() => saveCached('notices', notices), [notices]);
+  useEffect(() => saveCached('complaints', complaints), [complaints]);
+  useEffect(() => saveCached('privacyRequests', privacyRequests), [privacyRequests]);
+  useEffect(() => saveCached('auditLogs', auditLogs), [auditLogs]);
 
   useEffect(() => {
     testFirestoreConnection();
@@ -370,6 +389,7 @@ function DzpfApp() {
     const memberAllowed: AppSection[] = [
       'member_home',
       'member_profile',
+      'member_id_card',
       'member_bank',
       'member_contributions',
       'member_events',
@@ -469,6 +489,11 @@ function DzpfApp() {
     [scopedMembers]
   );
 
+  const pendingIdApprovalsCount = useMemo(
+    () => scopedMembers.filter((m) => m.idCardStatus === 'PendingApproval').length,
+    [scopedMembers]
+  );
+
   const pieData = useMemo(() => {
     const sorted = [...lgaDistribution].sort((a, b) => b.count - a.count);
     const top5 = sorted.slice(0, 5).map((i) => ({ name: i.name, value: i.count }));
@@ -557,10 +582,11 @@ function DzpfApp() {
               occupation: updates.occupation,
               community: updates.community,
               photoConsent: updates.photoConsent,
+              photoUrl: updates.photoUrl ?? m.photoUrl,
               history: [
                 {
                   date: new Date().toISOString().slice(0, 10),
-                  note: 'Member updated own profile details (contact / occupation / consent).',
+                  note: 'Member updated own profile details (contact / occupation / photo / consent).',
                   actor: session.displayName,
                 },
                 ...m.history,
@@ -575,6 +601,130 @@ function DzpfApp() {
       memberDocId,
       `Member updated own profile details.`
     );
+  };
+
+  const handleRequestIdCard = (memberDocId: string, photoUrl?: string, photoConsent?: boolean) => {
+    const today = new Date().toISOString().slice(0, 10);
+    setMembers((prev) =>
+      prev.map((m) =>
+        m.id === memberDocId
+          ? {
+              ...m,
+              photoUrl: photoUrl ?? m.photoUrl,
+              photoConsent: typeof photoConsent === 'boolean' ? photoConsent : m.photoConsent,
+              idCardStatus: 'PendingApproval',
+              idCardRequestedAt: today,
+              idCardRejectionReason: undefined,
+              history: [
+                {
+                  date: today,
+                  note: 'Submitted Digital ID Card with photo & details for Admin approval.',
+                  actor: session.displayName,
+                },
+                ...m.history,
+              ],
+            }
+          : m
+      )
+    );
+    appendAudit(
+      'ID_CARD_REQUESTED',
+      'members',
+      memberDocId,
+      `Member requested official Digital ID Card approval.`
+    );
+  };
+
+  const handleRegisterAndRequestIdCard = (payload: NewMemberIdSubmission) => {
+    const today = new Date().toISOString().slice(0, 10);
+    const maxSeq = members.reduce((max, m) => {
+      const match = m.memberId.match(/\/(\d+)$/);
+      const num = match ? parseInt(match[1], 10) : 0;
+      return num > max ? num : max;
+    }, members.length);
+    const memberId = generateMemberId(payload.lga, maxSeq + 1);
+    const created: MemberRecord = {
+      id: `mem-${Date.now()}`,
+      memberId,
+      ownerUid: session.uid,
+      fullName: payload.fullName,
+      gender: payload.gender,
+      ageGroup: payload.ageGroup,
+      lga: payload.lga,
+      ward: payload.ward,
+      community: payload.community,
+      occupation: payload.occupation,
+      roleTitle: payload.roleTitle,
+      membershipDate: today,
+      status: 'Pending',
+      phone: payload.phone,
+      email: session.email || undefined,
+      ninLast4: 'Not provided',
+      photoUrl: payload.photoUrl,
+      photoConsent: payload.photoConsent,
+      dataConsent: true,
+      idCardStatus: 'PendingApproval',
+      idCardRequestedAt: today,
+      history: [
+        {
+          date: today,
+          note: 'Submitted membership profile and Digital ID Card request for Admin approval.',
+          actor: session.displayName,
+        },
+      ],
+    };
+    setMembers((prev) => [created, ...prev]);
+    appendAudit(
+      'MEMBER_CREATED_ID_REQUESTED',
+      'members',
+      created.memberId,
+      `Registered ${created.fullName} (${created.lga}) and requested Digital ID Card approval.`
+    );
+  };
+
+  const handleDecideIdCard = (
+    memberDocId: string,
+    decision: 'Approved' | 'Rejected',
+    reason?: string
+  ) => {
+    const today = new Date().toISOString().slice(0, 10);
+    const target = members.find((m) => m.id === memberDocId);
+    setMembers((prev) =>
+      prev.map((m) =>
+        m.id === memberDocId
+          ? {
+              ...m,
+              idCardStatus: decision,
+              idCardApprovedBy: decision === 'Approved' ? session.displayName : undefined,
+              idCardApprovedAt: decision === 'Approved' ? today : undefined,
+              idCardRejectionReason: decision === 'Rejected' ? reason : undefined,
+              history: [
+                {
+                  date: today,
+                  note:
+                    decision === 'Approved'
+                      ? `Digital ID Card approved for phone download & print by ${session.displayName}.`
+                      : `Digital ID Card request declined${reason ? `: ${reason}` : '.'}`,
+                  actor: session.displayName,
+                },
+                ...m.history,
+              ],
+            }
+          : m
+      )
+    );
+    appendAudit(
+      `ID_CARD_${decision.toUpperCase()}`,
+      'members',
+      memberDocId,
+      `${decision} Digital ID Card for ${target?.fullName || memberDocId}${reason ? ` (${reason})` : ''}.`
+    );
+    if (decision === 'Approved' && target) {
+      sendLocalPushNotification(
+        'DZPF ID Card Approved',
+        `${target.fullName}'s official DZPF ID card is now approved for phone download & printing.`
+      );
+    }
   };
 
   const handleAddAdmin = (admin: Omit<AdminAccount, 'id' | 'addedAt'>) => {
@@ -800,6 +950,7 @@ function DzpfApp() {
       return [
         { id: 'member_home', label: language === 'ha' ? 'Shafina' : 'My Portal', icon: Home },
         { id: 'member_profile', label: language === 'ha' ? 'Bayanaina' : 'My Profile', icon: User },
+        { id: 'member_id_card', label: language === 'ha' ? 'Katin Shaida (ID)' : 'My ID Card', icon: CreditCard },
         { id: 'member_bank', label: language === 'ha' ? 'Bayanin Bankina' : 'My Bank Details', icon: Landmark },
         { id: 'member_contributions', label: language === 'ha' ? 'Biya da Tallafi' : 'Dues & Payouts', icon: Wallet },
         { id: 'member_events', label: language === 'ha' ? 'Taruka Masu Zuwa' : 'Events & Meetings', icon: Calendar },
@@ -1181,6 +1332,8 @@ function DzpfApp() {
               onViewIdCard={(m) => setIdCardMember(m)}
               onUpdateBankDetails={handleUpdateMemberBankDetails}
               onUpdateOwnProfile={handleUpdateOwnProfile}
+              onRequestIdCard={handleRequestIdCard}
+              onRegisterAndRequestIdCard={handleRegisterAndRequestIdCard}
               onAddComplaint={handleAddComplaint}
               onSubmitPrivacyRequest={handleSubmitPrivacyRequest}
               onSignIn={handleSignIn}
@@ -1281,6 +1434,19 @@ function DzpfApp() {
                       <CreditCard className="w-3.5 h-3.5" />
                       {copy.actions.generateId}
                     </button>
+                    {canPerformAction(session, 'manage_members') && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setQuickOpenIdApprovalsTab(true);
+                          setSection('members');
+                        }}
+                        className="inline-flex items-center gap-2 px-4 py-2 border border-[#D4AC0D] text-[#07382F] bg-[#FCF6DE] text-xs font-semibold rounded-lg hover:bg-[#f7ecc0] whitespace-nowrap cursor-pointer"
+                      >
+                        <CreditCard className="w-3.5 h-3.5 text-[#0B5345]" />
+                        ID Approvals ({pendingIdApprovalsCount})
+                      </button>
+                    )}
                     {canPerformAction(session, 'manage_documents') && (
                       <button
                         onClick={() => setSection('invitations')}
@@ -1520,6 +1686,9 @@ function DzpfApp() {
                   onConsumeOpenAdd={() => setQuickOpenAddMember(false)}
                   openBankTabOnMount={quickOpenMemberBankTab}
                   onConsumeOpenBankTab={() => setQuickOpenMemberBankTab(false)}
+                  openIdApprovalsOnMount={quickOpenIdApprovalsTab}
+                  onConsumeOpenIdApprovals={() => setQuickOpenIdApprovalsTab(false)}
+                  onDecideIdCard={handleDecideIdCard}
                 />
               )}
 

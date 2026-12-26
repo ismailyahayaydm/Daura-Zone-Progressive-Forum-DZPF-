@@ -44,6 +44,8 @@ export interface RoleSession {
 
 export type MemberStatus = 'Active' | 'Pending' | 'Suspended' | 'Rejected';
 
+export type IdCardStatus = 'NotRequested' | 'PendingApproval' | 'Approved' | 'Rejected';
+
 export interface MemberBankDetails {
   bankName: string;
   accountName: string;
@@ -96,6 +98,11 @@ export interface MemberRecord {
   photoConsent: boolean;
   dataConsent: boolean;
   bankDetails?: MemberBankDetails;
+  idCardStatus?: IdCardStatus;
+  idCardRequestedAt?: string;
+  idCardApprovedBy?: string;
+  idCardApprovedAt?: string;
+  idCardRejectionReason?: string;
   history: { date: string; note: string; actor: string }[];
 }
 
@@ -265,6 +272,7 @@ export type AppSection =
   | 'settings'
   | 'member_home'
   | 'member_profile'
+  | 'member_id_card'
   | 'member_bank'
   | 'member_contributions'
   | 'member_events'

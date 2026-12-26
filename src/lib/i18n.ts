@@ -59,8 +59,8 @@ export const TRANSLATIONS = {
       idNo: 'Member ID',
       lgaWard: 'LGA / Ward',
       issued: 'Member Since',
-      chairmanSig: 'Zonal Chairman',
-      secretarySig: 'Zonal Secretary',
+      chairmanSig: 'Ismail Yahaya · Coordinator',
+      secretarySig: 'Babangida Aliyu · Secretary General',
       returnNotice: 'This card remains the property of Daura Zone Progressive Forum (DZPF). Verify authenticity via the QR code or Zonal Secretariat in Daura.',
     },
     privacy: {
@@ -127,8 +127,8 @@ export const TRANSLATIONS = {
       idNo: 'Lambar Mamba',
       lgaWard: 'Karamar Hukuma / Mazaba',
       issued: 'Ranar Rajista',
-      chairmanSig: 'Shugaban Shiyya',
-      secretarySig: 'Sakataren Shiyya',
+      chairmanSig: 'Ismail Yahaya · Coordinator',
+      secretarySig: 'Babangida Aliyu · Secretary General',
       returnNotice: 'Wannan kati mallakar Daura Zone Progressive Forum (DZPF) ne. Ana iya tantance shi ta lambar QR ko ofishin Sakatariya a Daura.',
     },
     privacy: {

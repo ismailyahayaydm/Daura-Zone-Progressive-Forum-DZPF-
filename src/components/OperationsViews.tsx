@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Calendar,
   MapPin,
@@ -13,6 +13,8 @@ import {
   Users,
   Send,
   FileCode2,
+  Wifi,
+  WifiOff,
 } from 'lucide-react';
 import type {
   AdminAccount,
@@ -37,7 +39,7 @@ import {
   sanitizeCsvCell,
 } from '../lib/dzpfUtils.ts';
 import { t } from '../lib/i18n.ts';
-import { PWAInstallButton, PushToggleButton } from './PWAAndPush.tsx';
+import { PWAInstallButton, PushToggleButton, useOnlineStatus } from './PWAAndPush.tsx';
 import { AiRewriteButton } from './AiRewriteButton.tsx';
 
 /* ─── Events, Projects & Attendance ────────────────────────────────── */
@@ -857,6 +859,8 @@ export function SettingsView({
   seedingMessage: string;
 }) {
   const copy = t(language);
+  const isOnline = useOnlineStatus();
+  const [swReady, setSwReady] = useState<'checking' | 'active' | 'none'>('checking');
   const canManageSettings = isTrueSuperAdmin && session.role === 'super_admin';
   const [admName, setAdmName] = useState('');
   const [admEmail, setAdmEmail] = useState('');
@@ -865,6 +869,17 @@ export function SettingsView({
   const [admWard, setAdmWard] = useState('Yandoma');
   const [adm2fa, setAdm2fa] = useState(true);
   const [admAddedMsg, setAdmAddedMsg] = useState('');
+
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
+      setSwReady('none');
+      return;
+    }
+    navigator.serviceWorker
+      .getRegistrations()
+      .then((regs) => setSwReady(regs.length > 0 ? 'active' : 'none'))
+      .catch(() => setSwReady('none'));
+  }, []);
 
   const presets: { role: UserRole; label: string; lga?: LgaName; ward?: string; desc: string }[] = [
     { role: 'super_admin', label: 'Super Admin / Chairman', desc: 'Full 12-LGA access, complaints, settings & audit read.' },
@@ -1095,6 +1110,41 @@ export function SettingsView({
           </button>
         </div>
         {seedingMessage && <p className="text-xs font-medium text-[#0B5345]">{seedingMessage}</p>}
+      </div>
+
+      {/* Offline App & Storage Status */}
+      <div className="bg-white border border-[#DCE3E0] rounded-xl p-6 space-y-2.5 text-xs text-[#52635D]">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-base font-bold text-[#0F1E1A] flex items-center gap-2">
+            {isOnline ? (
+              <Wifi className="w-4 h-4 text-[#0B5345]" />
+            ) : (
+              <WifiOff className="w-4 h-4 text-[#A68608]" />
+            )}
+            Offline App (PWA) &amp; Local Cache Status
+          </h3>
+          <span
+            className={`px-2.5 py-0.5 rounded-full font-semibold ${
+              isOnline ? 'bg-[#EAF2EF] text-[#0B5345]' : 'bg-[#FCF6DE] text-[#856404]'
+            }`}
+          >
+            {isOnline ? 'Online · Synced & Cached' : 'Offline Mode Active'}
+          </span>
+        </div>
+        <p>
+          <strong>Service Worker Cache:</strong>{' '}
+          {swReady === 'active'
+            ? 'Active — App bundle, icons, official DZPF logo, banner, and UI routes are cached locally for offline use.'
+            : swReady === 'checking'
+            ? 'Checking browser offline worker...'
+            : 'Ready on production PWA build (installable via browser Add to Home Screen).'}
+        </p>
+        <p>
+          <strong>Offline Data Coverage:</strong> Members, bank details (masked), ID cards &amp; PNG download/print, finance ledger, approvals, leadership, events, notices, complaints, and audit logs persist in local offline cache + Firestore IndexedDB.
+        </p>
+        <p>
+          <strong>Requires Internet:</strong> First-time Google Sign-In popup and AI text drafting assistant.
+        </p>
       </div>
 
       {/* Security Defaults */}

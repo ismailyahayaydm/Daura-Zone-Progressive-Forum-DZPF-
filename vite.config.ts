@@ -48,6 +48,11 @@ export default defineConfig(() => {
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,jpg,jpeg,svg,woff,woff2}'],
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+          cleanupOutdatedCaches: true,
+          clientsClaim: true,
+          skipWaiting: true,
+          navigateFallback: '/index.html',
+          navigateFallbackDenylist: [/^\/api\//],
           runtimeCaching: [
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
@@ -78,7 +83,7 @@ export default defineConfig(() => {
               },
             },
             {
-              urlPattern: /\/src\/assets\/images\/.*/i,
+              urlPattern: /\/assets\/brand\/.*/i,
               handler: 'CacheFirst',
               options: {
                 cacheName: 'dzpf-brand-assets-cache',

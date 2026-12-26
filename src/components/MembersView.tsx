@@ -12,6 +12,7 @@ import {
   Building2,
   Send,
   Landmark,
+  Clock,
 } from 'lucide-react';
 import type {
   FinanceRecord,
@@ -52,6 +53,9 @@ interface MembersViewProps {
   onConsumeOpenAdd?: () => void;
   openBankTabOnMount?: boolean;
   onConsumeOpenBankTab?: () => void;
+  openIdApprovalsOnMount?: boolean;
+  onConsumeOpenIdApprovals?: () => void;
+  onDecideIdCard?: (memberDocId: string, decision: 'Approved' | 'Rejected', reason?: string) => void;
   onSendMoney?: (member: MemberRecord) => void;
 }
 
@@ -70,6 +74,9 @@ export function MembersView({
   onConsumeOpenAdd,
   openBankTabOnMount,
   onConsumeOpenBankTab,
+  openIdApprovalsOnMount,
+  onConsumeOpenIdApprovals,
+  onDecideIdCard,
   onSendMoney,
 }: MembersViewProps) {
   const copy = t(language);
@@ -77,8 +84,14 @@ export function MembersView({
   const canRecordFinance = canPerformAction(session, 'record_finance');
   const canEditBank = Boolean(onUpdateBankDetails && (canManage || canRecordFinance));
   const canExport = canPerformAction(session, 'export_csv');
-  const [subTab, setSubTab] = useState<'directory' | 'bank_details' | 'applications' | 'hierarchy' | 'portal'>(
-    session.role === 'member' ? 'portal' : openBankTabOnMount ? 'bank_details' : 'directory'
+  const [subTab, setSubTab] = useState<'directory' | 'bank_details' | 'id_approvals' | 'applications' | 'hierarchy' | 'portal'>(
+    session.role === 'member'
+      ? 'portal'
+      : openBankTabOnMount
+      ? 'bank_details'
+      : openIdApprovalsOnMount
+      ? 'id_approvals'
+      : 'directory'
   );
   const [search, setSearch] = useState('');
   const [lgaFilter, setLgaFilter] = useState('All');
@@ -90,6 +103,8 @@ export function MembersView({
   const [showAdd, setShowAdd] = useState(Boolean(openAddOnMount));
   const [suspendTarget, setSuspendTarget] = useState<MemberRecord | null>(null);
   const [suspendReason, setSuspendReason] = useState('');
+  const [idRejectTarget, setIdRejectTarget] = useState<MemberRecord | null>(null);
+  const [idRejectReason, setIdRejectReason] = useState('');
   const [historyMember, setHistoryMember] = useState<MemberRecord | null>(null);
   const [bankTarget, setBankTarget] = useState<MemberRecord | null>(null);
   const [bankProceedSend, setBankProceedSend] = useState(false);
@@ -114,6 +129,13 @@ export function MembersView({
     setTimeout(() => {
       setSubTab('bank_details');
       onConsumeOpenBankTab();
+    }, 0);
+  }
+
+  if (openIdApprovalsOnMount && onConsumeOpenIdApprovals) {
+    setTimeout(() => {
+      setSubTab('id_approvals');
+      onConsumeOpenIdApprovals();
     }, 0);
   }
 
@@ -158,6 +180,7 @@ export function MembersView({
   const wardOptions = lgaFilter !== 'All' ? LGA_MAP[lgaFilter as LgaName]?.wards || [] : [];
   const formWards = LGA_MAP[form.lga]?.wards || [];
   const pendingCount = members.filter((m) => m.status === 'Pending').length;
+  const pendingIdCount = members.filter((m) => m.idCardStatus === 'PendingApproval').length;
   const linkedBankCount = members.filter(
     (m) => m.bankDetails?.payoutConsent && m.bankDetails?.accountNumberMasked
   ).length;
@@ -341,6 +364,7 @@ export function MembersView({
         {[
           { id: 'directory', label: `Directory (${members.length})` },
           { id: 'bank_details', label: `Bank Details (${linkedBankCount}/${members.length})` },
+          { id: 'id_approvals', label: `ID Approvals (${pendingIdCount})` },
           { id: 'applications', label: `Pending (${pendingCount})` },
           { id: 'hierarchy', label: '12-LGA Hierarchy' },
         ].map((tab) => (
@@ -467,6 +491,153 @@ export function MembersView({
                     );
                   })
                 )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : subTab === 'id_approvals' ? (
+        <div className="bg-white border border-[#DCE3E0] rounded-xl overflow-hidden">
+          <div className="p-4 border-b border-[#DCE3E0] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-bold text-[#0F1E1A] flex items-center gap-2">
+                <CreditCard className="w-4 h-4 text-[#0B5345]" />
+                Member Digital ID Card Approvals ({pendingIdCount} pending)
+              </h3>
+              <p className="text-xs text-[#52635D] mt-0.5">
+                Review uploaded member passport photos, details, and official rank before approving ID cards for Phone Download (PNG) &amp; Print.
+              </p>
+            </div>
+            <div className="relative min-w-[210px]">
+              <Search className="w-4 h-4 text-[#52635D] absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search member name or ID..."
+                className="w-full pl-9 pr-3 py-1.5 text-xs border border-[#DCE3E0] rounded-lg bg-[#F9FBFA] focus:bg-white"
+              />
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm text-left">
+              <thead className="bg-[#F4F6F5] text-xs text-[#52635D] border-b border-[#DCE3E0]">
+                <tr>
+                  <th className="py-3 px-4 font-semibold">Photo</th>
+                  <th className="py-3 px-4 font-semibold">Member &amp; Rank</th>
+                  <th className="py-3 px-4 font-semibold">Member ID &amp; Scope</th>
+                  <th className="py-3 px-4 font-semibold">ID Card Status</th>
+                  <th className="py-3 px-4 font-semibold text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#DCE3E0]">
+                {[...filtered]
+                  .sort((a, b) => {
+                    const order: Record<string, number> = {
+                      PendingApproval: 0,
+                      Approved: 1,
+                      Rejected: 2,
+                      NotRequested: 3,
+                    };
+                    const sa = order[a.idCardStatus || 'NotRequested'] ?? 3;
+                    const sb = order[b.idCardStatus || 'NotRequested'] ?? 3;
+                    return sa - sb;
+                  })
+                  .map((m) => {
+                    const cardStatus = m.idCardStatus || 'NotRequested';
+                    return (
+                      <tr key={m.id} className="hover:bg-[#F9FBFA]">
+                        <td className="py-3 px-4">
+                          {m.photoConsent && m.photoUrl ? (
+                            <img
+                              src={m.photoUrl}
+                              alt={m.fullName}
+                              className="w-10 h-11 rounded-md object-cover border border-[#DCE3E0]"
+                            />
+                          ) : (
+                            <span className="inline-flex items-center px-2 py-1 rounded bg-[#F4F6F5] text-[10px] font-medium text-[#7A8C86]">
+                              No photo
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-3 px-4">
+                          <div className="font-semibold text-[#0F1E1A]">{m.fullName}</div>
+                          <div className="text-xs text-[#52635D]">
+                            {m.roleTitle || <span className="italic text-[#7A8C86]">Member</span>}
+                          </div>
+                        </td>
+                        <td className="py-3 px-4 text-xs text-[#52635D]">
+                          <div className="font-mono font-medium text-[#0B5345]">{m.memberId}</div>
+                          <div>
+                            {m.lga} · {m.ward}
+                          </div>
+                        </td>
+                        <td className="py-3 px-4 text-xs">
+                          <span
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-semibold ${
+                              cardStatus === 'Approved'
+                                ? 'bg-[#EAF2EF] text-[#0B5345]'
+                                : cardStatus === 'PendingApproval'
+                                ? 'bg-[#FCF6DE] text-[#856404]'
+                                : cardStatus === 'Rejected'
+                                ? 'bg-red-50 text-red-700'
+                                : 'bg-[#F4F6F5] text-[#52635D]'
+                            }`}
+                          >
+                            {cardStatus === 'PendingApproval' && <Clock className="w-3 h-3" />}
+                            {cardStatus === 'Approved' && <CheckCircle2 className="w-3 h-3" />}
+                            {cardStatus === 'Rejected' && <XCircle className="w-3 h-3" />}
+                            {cardStatus}
+                          </span>
+                          {m.idCardRequestedAt && (
+                            <div className="text-[11px] text-[#52635D] mt-0.5">
+                              Requested: {m.idCardRequestedAt}
+                            </div>
+                          )}
+                          {cardStatus === 'Approved' && m.idCardApprovedBy && (
+                            <div className="text-[11px] text-[#0B5345] mt-0.5">
+                              By {m.idCardApprovedBy}
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-3 px-4 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => onViewIdCard(m)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#0B5345] bg-[#EAF2EF] rounded-md hover:bg-[#d7e8e1] cursor-pointer"
+                            >
+                              <CreditCard className="w-3.5 h-3.5" />
+                              Preview ID
+                            </button>
+                            {canManage && onDecideIdCard && cardStatus !== 'Approved' && (
+                              <button
+                                type="button"
+                                onClick={() => onDecideIdCard(m.id, 'Approved')}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-white bg-[#0B5345] rounded-md hover:bg-[#07382F] cursor-pointer"
+                              >
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                Approve ID
+                              </button>
+                            )}
+                            {canManage && onDecideIdCard && cardStatus === 'PendingApproval' && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setIdRejectTarget(m);
+                                  setIdRejectReason('');
+                                }}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-red-700 bg-red-50 rounded-md hover:bg-red-100 cursor-pointer"
+                              >
+                                <XCircle className="w-3.5 h-3.5" />
+                                Decline
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
               </tbody>
             </table>
           </div>
@@ -812,6 +983,17 @@ export function MembersView({
                             <CreditCard className="w-3.5 h-3.5" />
                             ID Card
                           </button>
+                          {canManage && onDecideIdCard && m.idCardStatus === 'PendingApproval' && (
+                            <button
+                              type="button"
+                              onClick={() => onDecideIdCard(m.id, 'Approved')}
+                              title="Approve Digital ID Card request"
+                              className="inline-flex items-center gap-1 px-2 py-1.5 text-xs font-semibold text-[#07382F] bg-[#FCF6DE] border border-[#D4AC0D]/70 rounded-md hover:bg-[#f7ecc0] cursor-pointer"
+                            >
+                              <CheckCircle2 className="w-3 h-3 text-[#0B5345]" />
+                              Approve ID
+                            </button>
+                          )}
                           {onSendMoney && canPerformAction(session, 'record_finance') && m.status === 'Active' && (
                             <button
                               type="button"
@@ -1275,6 +1457,52 @@ export function MembersView({
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* ID Card Decline Modal */}
+      {idRejectTarget && onDecideIdCard && (
+        <div className="no-print fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4">
+          <div className="bg-white border border-[#DCE3E0] rounded-xl max-w-md w-full p-6 space-y-4">
+            <h3 className="text-lg font-bold text-[#0F1E1A]">Decline Digital ID Request</h3>
+            <p className="text-sm text-[#52635D]">
+              Let <strong>{idRejectTarget.fullName}</strong> ({idRejectTarget.memberId}) know why the ID card request could not be approved (e.g., unclear photo).
+            </p>
+            <textarea
+              rows={3}
+              value={idRejectReason}
+              onChange={(e) => setIdRejectReason(e.target.value)}
+              placeholder="e.g., Please upload a clearer passport photograph facing the camera."
+              className="w-full px-3 py-2 text-sm border border-[#DCE3E0] rounded-lg"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setIdRejectTarget(null);
+                  setIdRejectReason('');
+                }}
+                className="px-4 py-2 text-sm text-[#52635D] cursor-pointer"
+              >
+                {copy.actions.cancel}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onDecideIdCard(
+                    idRejectTarget.id,
+                    'Rejected',
+                    idRejectReason.trim() || 'Photo or profile verification required. Please re-submit.'
+                  );
+                  setIdRejectTarget(null);
+                  setIdRejectReason('');
+                }}
+                className="px-4 py-2 text-sm font-medium bg-red-700 text-white rounded-lg hover:bg-red-800 cursor-pointer"
+              >
+                Confirm Decline
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

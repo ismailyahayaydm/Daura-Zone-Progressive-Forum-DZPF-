@@ -107,7 +107,7 @@ service cloud.firestore {
 
     function isValidMember(d) {
       return d.keys().hasAll(['memberId', 'fullName', 'gender', 'ageGroup', 'lga', 'ward', 'status', 'photoConsent', 'dataConsent', 'createdAt', 'updatedAt'])
-        && d.keys().hasOnly(['memberId', 'ownerUid', 'fullName', 'gender', 'ageGroup', 'lga', 'ward', 'community', 'occupation', 'roleTitle', 'membershipDate', 'status', 'suspensionReason', 'photoUrl', 'photoConsent', 'dataConsent', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['memberId', 'ownerUid', 'fullName', 'gender', 'ageGroup', 'lga', 'ward', 'community', 'occupation', 'roleTitle', 'membershipDate', 'status', 'suspensionReason', 'photoUrl', 'photoConsent', 'dataConsent', 'idCardStatus', 'idCardRequestedAt', 'idCardApprovedBy', 'idCardApprovedAt', 'idCardRejectionReason', 'createdAt', 'updatedAt'])
         && d.memberId is string && d.memberId.size() >= 6 && d.memberId.size() <= 32 && d.memberId.matches('^DZPF/[A-Z]{2,3}/[0-9]{4}$')
         && isOptionalString(d, 'ownerUid', 128)
         && d.fullName is string && d.fullName.size() >= 2 && d.fullName.size() <= 120
@@ -121,9 +121,14 @@ service cloud.firestore {
         && isOptionalString(d, 'membershipDate', 32)
         && d.status in ['Active', 'Pending', 'Suspended', 'Rejected']
         && isOptionalString(d, 'suspensionReason', 300)
-        && isOptionalString(d, 'photoUrl', 400)
+        && isOptionalString(d, 'photoUrl', 100000)
         && d.photoConsent is bool
         && d.dataConsent is bool
+        && (!('idCardStatus' in d) || d.idCardStatus in ['NotRequested', 'PendingApproval', 'Approved', 'Rejected'])
+        && isOptionalString(d, 'idCardRequestedAt', 32)
+        && isOptionalString(d, 'idCardApprovedBy', 120)
+        && isOptionalString(d, 'idCardApprovedAt', 32)
+        && isOptionalString(d, 'idCardRejectionReason', 300)
         && d.createdAt is timestamp
         && d.updatedAt is timestamp;
     }
@@ -335,7 +340,8 @@ service cloud.firestore {
           canManageMemberScope(existing().lga, existing().ward) ||
           (
             existing().ownerUid == request.auth.uid
-            && incoming().diff(existing()).affectedKeys().hasOnly(['occupation', 'community', 'photoUrl', 'photoConsent', 'updatedAt'])
+            && incoming().diff(existing()).affectedKeys().hasOnly(['occupation', 'community', 'photoUrl', 'photoConsent', 'idCardStatus', 'idCardRequestedAt', 'idCardRejectionReason', 'updatedAt'])
+            && (!('idCardStatus' in incoming()) || incoming().idCardStatus == 'PendingApproval' || incoming().idCardStatus == existing().idCardStatus)
           )
         );
 

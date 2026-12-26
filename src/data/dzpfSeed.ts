@@ -15,11 +15,11 @@ import type {
 } from '../lib/types.ts';
 
 export const DZPF_ASSETS = {
-  logo: '/src/assets/images/dzpf_official_logo_v2_1798278561931.jpg',
-  heroBanner: '/src/assets/images/dzpf_official_cover_banner_1798278564039.jpg',
-  avatarChairman: '/src/assets/images/avatar_chairman_1798192882467.jpg',
-  avatarWoman: '/src/assets/images/avatar_woman_leader_1798192881630.jpg',
-  avatarYouth: '/src/assets/images/avatar_youth_member_1798192884456.jpg',
+  logo: '/assets/brand/dzpf_official_logo_v2_1798278561931.jpg',
+  heroBanner: '/assets/brand/dzpf_official_cover_banner_1798278564039.jpg',
+  avatarChairman: '/assets/brand/avatar_chairman_1798192882467.jpg',
+  avatarWoman: '/assets/brand/avatar_woman_leader_1798192881630.jpg',
+  avatarYouth: '/assets/brand/avatar_youth_member_1798192884456.jpg',
 } as const;
 
 export const DZPF_SOCIAL_LINKS = {

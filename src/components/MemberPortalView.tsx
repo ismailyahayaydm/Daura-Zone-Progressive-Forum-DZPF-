@@ -16,6 +16,9 @@ import {
   MessageCircle,
   ExternalLink,
   Wallet,
+  Upload,
+  Clock,
+  XCircle,
 } from 'lucide-react';
 import type {
   AppSection,
@@ -32,15 +35,36 @@ import type {
   RoleSession,
   VaultDocument,
 } from '../lib/types.ts';
-import { DAURA_LGAS, formatNgn, maskAccountNumber } from '../lib/dzpfUtils.ts';
+import { DAURA_LGAS, LGA_MAP, formatNgn, maskAccountNumber } from '../lib/dzpfUtils.ts';
 import { AiRewriteButton } from './AiRewriteButton.tsx';
 import { DZPF_ASSETS, DZPF_SOCIAL_LINKS, NIGERIAN_BANKS } from '../data/dzpfSeed.ts';
-import { PWAInstallButton, PushToggleButton } from './PWAAndPush.tsx';
+import { PWAInstallButton, PushToggleButton, useOnlineStatus } from './PWAAndPush.tsx';
+import {
+  OfficialIdCardFaces,
+  compressPhotoToDataUrl,
+  downloadIdCardToPhone,
+  generateMemberQrDataUrl,
+} from './IdCardModal.tsx';
 
 export interface MemberSelfProfileUpdate {
   phone: string;
   occupation: string;
   community: string;
+  photoConsent: boolean;
+  photoUrl?: string;
+}
+
+export interface NewMemberIdSubmission {
+  fullName: string;
+  phone: string;
+  lga: LgaName;
+  ward: string;
+  community: string;
+  occupation: string;
+  roleTitle: string;
+  gender: 'Male' | 'Female';
+  ageGroup: 'Youth' | 'Adult';
+  photoUrl?: string;
   photoConsent: boolean;
 }
 
@@ -59,6 +83,8 @@ interface MemberPortalViewProps {
   onViewIdCard: (member: MemberRecord) => void;
   onUpdateBankDetails: (memberDocId: string, details: MemberBankDetails) => void;
   onUpdateOwnProfile: (memberDocId: string, updates: MemberSelfProfileUpdate) => void;
+  onRequestIdCard: (memberDocId: string, photoUrl?: string, photoConsent?: boolean) => void;
+  onRegisterAndRequestIdCard: (payload: NewMemberIdSubmission) => void;
   onAddComplaint: (
     c: Omit<ComplaintRecord, 'id' | 'caseRef' | 'createdAt' | 'status' | 'reporterUid' | 'reporterLabel'>
   ) => void;
@@ -82,11 +108,14 @@ export function MemberPortalView({
   onViewIdCard,
   onUpdateBankDetails,
   onUpdateOwnProfile,
+  onRequestIdCard,
+  onRegisterAndRequestIdCard,
   onAddComplaint,
   onSubmitPrivacyRequest,
   onSignIn,
   onSignOut,
 }: MemberPortalViewProps) {
+  const isOnline = useOnlineStatus();
   const existingBank = member?.bankDetails?.bankName || '';
   const isListedBank = !existingBank || NIGERIAN_BANKS.includes(existingBank);
   const [selectedBank, setSelectedBank] = useState(
@@ -106,13 +135,36 @@ export function MemberPortalView({
   const [profileOccupation, setProfileOccupation] = useState(member?.occupation || '');
   const [profileCommunity, setProfileCommunity] = useState(member?.community || '');
   const [profilePhotoConsent, setProfilePhotoConsent] = useState(Boolean(member?.photoConsent));
+  const [profilePhotoUrl, setProfilePhotoUrl] = useState(member?.photoUrl || '');
   const [profileSaved, setProfileSaved] = useState(false);
+
+  // ID Card photo & request state
+  const [idPhotoUrl, setIdPhotoUrl] = useState(member?.photoUrl || '');
+  const [idPhotoConsent, setIdPhotoConsent] = useState(Boolean(member?.photoConsent));
+  const [idPhotoError, setIdPhotoError] = useState('');
+  const [idQrDataUrl, setIdQrDataUrl] = useState('');
+  const [idRequestSentMsg, setIdRequestSentMsg] = useState('');
+  const [idDownloading, setIdDownloading] = useState(false);
+
+  // Unlinked member registration + ID card request form state
+  const [newFullName, setNewFullName] = useState(session.displayName !== 'DZPF Member' ? session.displayName : '');
+  const [newPhone, setNewPhone] = useState('');
+  const [newLga, setNewLga] = useState<LgaName>('Ingawa');
+  const [newWard, setNewWard] = useState(LGA_MAP['Ingawa'].wards[0] || '');
+  const [newCommunity, setNewCommunity] = useState('');
+  const [newOccupation, setNewOccupation] = useState('');
+  const [newRoleTitle, setNewRoleTitle] = useState('');
+  const [newGender, setNewGender] = useState<'Male' | 'Female'>('Male');
+  const [newAgeGroup, setNewAgeGroup] = useState<'Youth' | 'Adult'>('Youth');
 
   useEffect(() => {
     setProfilePhone(member?.phone || '');
     setProfileOccupation(member?.occupation || '');
     setProfileCommunity(member?.community || '');
     setProfilePhotoConsent(Boolean(member?.photoConsent));
+    setProfilePhotoUrl(member?.photoUrl || '');
+    setIdPhotoUrl(member?.photoUrl || '');
+    setIdPhotoConsent(Boolean(member?.photoConsent));
     const bName = member?.bankDetails?.bankName || '';
     const listed = !bName || NIGERIAN_BANKS.includes(bName);
     setSelectedBank(listed ? bName : 'Other Nigerian Bank');
@@ -120,6 +172,21 @@ export function MemberPortalView({
     setAccountName(member?.bankDetails?.accountName || member?.fullName || '');
     setPayoutConsent(Boolean(member?.bankDetails?.payoutConsent));
   }, [member]);
+
+  useEffect(() => {
+    if (!member) {
+      setIdQrDataUrl('');
+      return;
+    }
+    const previewMember: MemberRecord = {
+      ...member,
+      photoUrl: idPhotoUrl || member.photoUrl,
+      photoConsent: idPhotoConsent,
+    };
+    generateMemberQrDataUrl(previewMember)
+      .then((url) => setIdQrDataUrl(url))
+      .catch(() => setIdQrDataUrl(''));
+  }, [member, idPhotoUrl, idPhotoConsent]);
 
   const [cSubject, setCSubject] = useState('');
   const [cCategory, setCCategory] = useState<ComplaintRecord['category']>('Welfare');
@@ -188,6 +255,37 @@ export function MemberPortalView({
     setTimeout(() => setBankSaved(false), 4000);
   };
 
+  const handleIdPhotoSelect = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+    target: 'id' | 'profile'
+  ) => {
+    const file = e.target.files?.[0];
+    setIdPhotoError('');
+    if (!file) return;
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      setIdPhotoError('Please choose a JPG, PNG, or WebP photo.');
+      e.target.value = '';
+      return;
+    }
+    if (file.size > 4 * 1024 * 1024) {
+      setIdPhotoError('Photo must be smaller than 4 MB.');
+      e.target.value = '';
+      return;
+    }
+    try {
+      const compressed = await compressPhotoToDataUrl(file);
+      if (target === 'id') {
+        setIdPhotoUrl(compressed);
+        setIdPhotoConsent(true);
+      } else {
+        setProfilePhotoUrl(compressed);
+        setProfilePhotoConsent(true);
+      }
+    } catch {
+      setIdPhotoError('Unable to process photo. Please try another image.');
+    }
+  };
+
   const handleSaveProfile = (e: React.FormEvent) => {
     e.preventDefault();
     if (!member) return;
@@ -196,41 +294,57 @@ export function MemberPortalView({
       occupation: profileOccupation.trim(),
       community: profileCommunity.trim(),
       photoConsent: profilePhotoConsent,
+      photoUrl: profilePhotoUrl || member.photoUrl,
     });
     setProfileSaved(true);
     setTimeout(() => setProfileSaved(false), 3500);
   };
 
-  /* ─── Auth Gate for Personal Profile / Bank / Dues / Reports when Signed Out ───── */
+  const renderDeveloperFooter = () => (
+    <footer className="no-print mt-10 pt-5 border-t border-[#DCE3E0] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-[#52635D]">
+      <div>
+        Daura Zone Progressive Forum (DZPF) · Official Member Portal
+      </div>
+      <div className="font-semibold text-[#0B5345]">
+        Developed by Ismail Yahaya
+      </div>
+    </footer>
+  );
+
+  /* ─── Auth Gate for Personal Profile / ID Card / Bank / Dues / Reports when Signed Out ───── */
   if (
     !session.isLiveAuth &&
     (section === 'member_profile' ||
+      section === 'member_id_card' ||
       section === 'member_bank' ||
       section === 'member_contributions' ||
       section === 'member_complaints' ||
       section === 'member_privacy')
   ) {
     return (
-      <div className="max-w-lg bg-white border border-[#DCE3E0] rounded-xl p-6 space-y-4">
-        <div className="flex items-center gap-2.5 text-[#0B5345]">
-          <Lock className="w-5 h-5" />
-          <h2 className="text-lg font-bold text-[#0F1E1A]">
-            {language === 'ha' ? 'Shiga da Google Domin Ci Gaba' : 'Sign In Required'}
-          </h2>
+      <div className="max-w-4xl space-y-6">
+        <div className="max-w-lg bg-white border border-[#DCE3E0] rounded-xl p-6 space-y-4">
+          <div className="flex items-center gap-2.5 text-[#0B5345]">
+            <Lock className="w-5 h-5" />
+            <h2 className="text-lg font-bold text-[#0F1E1A]">
+              {language === 'ha' ? 'Shiga da Google Domin Ci Gaba' : 'Sign In Required'}
+            </h2>
+          </div>
+          <p className="text-sm text-[#52635D] leading-relaxed">
+            {language === 'ha'
+              ? 'Da fatan za ka shiga da asusun Google dinka domin duba bayananka, sabunta asusun banki, neman katin ID, duba tarihin biya, ko aiko da saƙon sirri.'
+              : 'Please sign in with your Google account to view your personal profile, upload your photo and request your ID card, link your bank account, check dues, or submit a private request.'}
+          </p>
+          <button
+            type="button"
+            onClick={onSignIn}
+            className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#0B5345] text-white text-sm font-semibold rounded-lg hover:bg-[#07382F] cursor-pointer"
+          >
+            <LogIn className="w-4 h-4" />
+            {language === 'ha' ? 'Shiga da Google' : 'Sign In with Google'}
+          </button>
         </div>
-        <p className="text-sm text-[#52635D] leading-relaxed">
-          {language === 'ha'
-            ? 'Da fatan za ka shiga da asusun Google dinka domin duba bayananka, sabunta asusun banki, duba tarihin biya, ko aiko da saƙon sirri.'
-            : 'Please sign in with your Google account to view your personal profile, link your Nigerian bank account, check your dues, or submit a private request.'}
-        </p>
-        <button
-          type="button"
-          onClick={onSignIn}
-          className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#0B5345] text-white text-sm font-semibold rounded-lg hover:bg-[#07382F] cursor-pointer"
-        >
-          <LogIn className="w-4 h-4" />
-          {language === 'ha' ? 'Shiga da Google' : 'Sign In with Google'}
-        </button>
+        {renderDeveloperFooter()}
       </div>
     );
   }
@@ -303,6 +417,24 @@ export function MemberPortalView({
                 className="w-full px-3 py-2 border border-[#DCE3E0] rounded-lg"
               />
             </div>
+            <div>
+              <label className="block text-xs font-medium text-[#52635D] mb-1">Profile Photo (for ID Card)</label>
+              <div className="flex flex-wrap items-center gap-3">
+                {profilePhotoUrl ? (
+                  <img
+                    src={profilePhotoUrl}
+                    alt="Profile preview"
+                    className="w-12 h-14 rounded-lg object-cover border border-[#DCE3E0]"
+                  />
+                ) : null}
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={(e) => handleIdPhotoSelect(e, 'profile')}
+                  className="text-xs text-[#52635D] file:mr-3 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:bg-[#EAF2EF] file:text-[#0B5345] file:font-semibold"
+                />
+              </div>
+            </div>
             <label className="flex items-start gap-2 text-xs text-[#0F1E1A] cursor-pointer pt-1">
               <input
                 type="checkbox"
@@ -330,6 +462,381 @@ export function MemberPortalView({
             )}
           </div>
         </form>
+        {renderDeveloperFooter()}
+      </div>
+    );
+  }
+
+  /* ─── My Digital ID Card (User Area -> Linked to Admin Approval -> Phone Download & Print) ─── */
+  if (section === 'member_id_card') {
+    const idStatus = member?.idCardStatus || 'NotRequested';
+    const isApproved = idStatus === 'Approved';
+    const isPending = idStatus === 'PendingApproval';
+    const isRejected = idStatus === 'Rejected';
+
+    const previewMember: MemberRecord | null = member
+      ? {
+          ...member,
+          photoUrl: idPhotoUrl || member.photoUrl,
+          photoConsent: idPhotoConsent,
+        }
+      : null;
+
+    return (
+      <div className="space-y-6 max-w-4xl">
+        <div className="no-print flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-2xl font-bold text-[#0F1E1A]">
+              {language === 'ha' ? 'Katin Shaidar Mamba (ID Card)' : 'My Official DZPF ID Card'}
+            </h2>
+            <p className="text-sm text-[#52635D] mt-0.5">
+              Upload your passport photo, verify your details &amp; rank, submit for Admin approval, then download to your phone or print.
+            </p>
+          </div>
+          {isApproved && previewMember && (
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                disabled={idDownloading}
+                onClick={async () => {
+                  setIdDownloading(true);
+                  try {
+                    await downloadIdCardToPhone(previewMember, idQrDataUrl);
+                  } finally {
+                    setIdDownloading(false);
+                  }
+                }}
+                className="inline-flex items-center gap-2 px-4 py-2 border border-[#0B5345] bg-[#EAF2EF] text-[#0B5345] text-sm font-semibold rounded-lg hover:bg-[#d7e8e1] cursor-pointer disabled:opacity-60"
+              >
+                <Download className="w-4 h-4" />
+                {idDownloading ? 'Preparing...' : 'Download to Phone'}
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="inline-flex items-center gap-2 px-4 py-2 bg-[#0B5345] text-white text-sm font-semibold rounded-lg hover:bg-[#07382F] cursor-pointer"
+              >
+                <CreditCard className="w-4 h-4" />
+                Print / Export PDF
+              </button>
+            </div>
+          )}
+        </div>
+
+        {!member ? (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!newFullName.trim() || !newPhone.trim()) return;
+              onRegisterAndRequestIdCard({
+                fullName: newFullName.trim(),
+                phone: newPhone.trim(),
+                lga: newLga,
+                ward: newWard,
+                community: newCommunity.trim(),
+                occupation: newOccupation.trim(),
+                roleTitle: newRoleTitle.trim(),
+                gender: newGender,
+                ageGroup: newAgeGroup,
+                photoUrl: idPhotoUrl || undefined,
+                photoConsent: idPhotoConsent,
+              });
+              setIdRequestSentMsg('Your member details, photo, and ID Card request have been sent to Admin for approval.');
+            }}
+            className="bg-white border border-[#DCE3E0] rounded-xl p-6 space-y-4"
+          >
+            <div>
+              <h3 className="text-base font-bold text-[#0F1E1A]">
+                Submit Your Member Details &amp; Request Official ID Card
+              </h3>
+              <p className="text-xs text-[#52635D] mt-0.5">
+                Your signed-in email ({session.email}) is not yet matched to an existing roster profile. Complete your details below to send your ID Card request to DZPF Admin for approval.
+              </p>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-medium text-[#52635D] mb-1">Full Name *</label>
+                <input
+                  required
+                  value={newFullName}
+                  onChange={(e) => setNewFullName(e.target.value)}
+                  className="w-full px-3 py-2 border border-[#DCE3E0] rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#52635D] mb-1">Phone Number *</label>
+                <input
+                  required
+                  value={newPhone}
+                  onChange={(e) => setNewPhone(e.target.value)}
+                  placeholder="0803..."
+                  className="w-full px-3 py-2 border border-[#DCE3E0] rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#52635D] mb-1">Rank / Official Title (if any)</label>
+                <input
+                  value={newRoleTitle}
+                  onChange={(e) => setNewRoleTitle(e.target.value)}
+                  placeholder="Optional (e.g., Ward Coordinator)"
+                  className="w-full px-3 py-2 border border-[#DCE3E0] rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#52635D] mb-1">LGA *</label>
+                <select
+                  value={newLga}
+                  onChange={(e) => {
+                    const next = e.target.value as LgaName;
+                    setNewLga(next);
+                    setNewWard(LGA_MAP[next].wards[0] || '');
+                  }}
+                  className="w-full px-3 py-2 border border-[#DCE3E0] rounded-lg bg-white"
+                >
+                  {DAURA_LGAS.map((l) => (
+                    <option key={l.name} value={l.name}>{l.name}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#52635D] mb-1">Ward *</label>
+                <select
+                  value={newWard}
+                  onChange={(e) => setNewWard(e.target.value)}
+                  className="w-full px-3 py-2 border border-[#DCE3E0] rounded-lg bg-white"
+                >
+                  {(LGA_MAP[newLga]?.wards || []).map((w) => (
+                    <option key={w} value={w}>{w}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#52635D] mb-1">Community</label>
+                <input
+                  value={newCommunity}
+                  onChange={(e) => setNewCommunity(e.target.value)}
+                  className="w-full px-3 py-2 border border-[#DCE3E0] rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#52635D] mb-1">Occupation</label>
+                <input
+                  value={newOccupation}
+                  onChange={(e) => setNewOccupation(e.target.value)}
+                  className="w-full px-3 py-2 border border-[#DCE3E0] rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#52635D] mb-1">Gender</label>
+                <select
+                  value={newGender}
+                  onChange={(e) => setNewGender(e.target.value as 'Male' | 'Female')}
+                  className="w-full px-3 py-2 border border-[#DCE3E0] rounded-lg bg-white"
+                >
+                  <option value="Male">Male</option>
+                  <option value="Female">Female</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#52635D] mb-1">Age Group</label>
+                <select
+                  value={newAgeGroup}
+                  onChange={(e) => setNewAgeGroup(e.target.value as 'Youth' | 'Adult')}
+                  className="w-full px-3 py-2 border border-[#DCE3E0] rounded-lg bg-white"
+                >
+                  <option value="Youth">Youth</option>
+                  <option value="Adult">Adult</option>
+                </select>
+              </div>
+              <div className="sm:col-span-2 space-y-2 pt-1">
+                <label className="block text-xs font-medium text-[#52635D]">Upload Profile Photo *</label>
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={(e) => handleIdPhotoSelect(e, 'id')}
+                  className="text-xs text-[#52635D] file:mr-3 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:bg-[#EAF2EF] file:text-[#0B5345] file:font-semibold"
+                />
+                <label className="flex items-start gap-2 text-xs text-[#0F1E1A] cursor-pointer">
+                  <input
+                    required
+                    type="checkbox"
+                    checked={idPhotoConsent}
+                    onChange={(e) => setIdPhotoConsent(e.target.checked)}
+                    className="mt-0.5 accent-[#0B5345]"
+                  />
+                  <span>I consent to displaying my photo on the official DZPF ID Card.</span>
+                </label>
+              </div>
+            </div>
+            {idPhotoError && <p className="text-xs text-red-700">{idPhotoError}</p>}
+            {idRequestSentMsg && <p className="text-xs font-semibold text-[#0B5345]">{idRequestSentMsg}</p>}
+            <button
+              type="submit"
+              className="px-4 py-2 bg-[#0B5345] text-white text-sm font-semibold rounded-lg hover:bg-[#07382F] cursor-pointer"
+            >
+              Submit &amp; Request Admin ID Approval
+            </button>
+          </form>
+        ) : (
+          <>
+            {/* Status Banner */}
+            <div
+              className={`no-print rounded-xl border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs ${
+                isApproved
+                  ? 'bg-[#EAF2EF] border-[#0B5345]/30 text-[#0B5345]'
+                  : isPending
+                  ? 'bg-[#FCF6DE] border-[#D4AC0D] text-[#7D6608]'
+                  : isRejected
+                  ? 'bg-red-50 border-red-200 text-red-800'
+                  : 'bg-white border-[#DCE3E0] text-[#0F1E1A]'
+              }`}
+            >
+              <div className="flex items-start gap-2.5">
+                {isApproved ? (
+                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                ) : isRejected ? (
+                  <XCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                ) : (
+                  <Clock className="w-4 h-4 shrink-0 mt-0.5" />
+                )}
+                <div>
+                  <div className="font-bold text-sm">
+                    {isApproved
+                      ? 'Official ID Card Approved — Ready to Download & Print'
+                      : isPending
+                      ? 'Pending Admin Approval'
+                      : isRejected
+                      ? 'ID Card Request Declined'
+                      : 'ID Card Not Yet Submitted for Approval'}
+                  </div>
+                  <div className="mt-0.5">
+                    {isApproved
+                      ? `Approved by ${member.idCardApprovedBy || 'DZPF Admin'}${member.idCardApprovedAt ? ` on ${member.idCardApprovedAt}` : ''}. You can download a copy to your phone or print anytime (works offline too).`
+                      : isPending
+                      ? `Requested on ${member.idCardRequestedAt || 'Today'}. Download and print unlock automatically as soon as Admin approves in Members → ID Approvals.`
+                      : isRejected
+                      ? `Reason: ${member.idCardRejectionReason || 'Please update your photo or profile details and resubmit.'}`
+                      : 'Add or verify your profile photo below, confirm your details & rank, and send your request to DZPF Admin.'}
+                  </div>
+                </div>
+              </div>
+              {!isApproved && !isPending && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onRequestIdCard(member.id, idPhotoUrl || member.photoUrl, idPhotoConsent);
+                    setIdRequestSentMsg('ID Card request sent to Admin for approval.');
+                    setTimeout(() => setIdRequestSentMsg(''), 4000);
+                  }}
+                  className="px-4 py-2 bg-[#0B5345] text-white text-xs font-semibold rounded-lg hover:bg-[#07382F] whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  {isRejected ? 'Resubmit for Admin Approval' : 'Request Admin Approval'}
+                </button>
+              )}
+            </div>
+
+            {/* Profile Photo Upload & Details Checklist */}
+            <div className="no-print bg-white border border-[#DCE3E0] rounded-xl p-5 grid grid-cols-1 md:grid-cols-3 gap-5 items-center">
+              <div className="flex items-center gap-4">
+                <div className="w-20 h-24 rounded-lg border-2 border-[#0B5345]/40 bg-[#EAF2EF] overflow-hidden shrink-0 flex items-center justify-center">
+                  {idPhotoConsent && (idPhotoUrl || member.photoUrl) ? (
+                    <img
+                      src={idPhotoUrl || member.photoUrl}
+                      alt={member.fullName}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <div className="text-center p-1 text-[#0B5345]/75">
+                      <Upload className="w-5 h-5 mx-auto mb-1" />
+                      <span className="text-[9px] font-semibold block">Photo Space</span>
+                    </div>
+                  )}
+                </div>
+                <div className="space-y-1.5 text-xs">
+                  <div className="font-bold text-[#0F1E1A]">Add / Update Photo</div>
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={(e) => handleIdPhotoSelect(e, 'id')}
+                    className="block w-full text-[11px] text-[#52635D] file:mr-2 file:py-1 file:px-2.5 file:rounded file:border-0 file:bg-[#EAF2EF] file:text-[#0B5345] file:font-semibold"
+                  />
+                  <label className="flex items-start gap-1.5 text-[11px] text-[#52635D] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={idPhotoConsent}
+                      onChange={(e) => setIdPhotoConsent(e.target.checked)}
+                      className="mt-0.5 accent-[#0B5345]"
+                    />
+                    <span>Show photo on ID card</span>
+                  </label>
+                </div>
+              </div>
+
+              <div className="md:col-span-2 grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs border-t md:border-t-0 md:border-l border-[#DCE3E0] pt-3 md:pt-0 md:pl-5">
+                <div>
+                  <div className="text-[#52635D]">Full Name</div>
+                  <div className="font-bold text-[#0F1E1A]">{member.fullName}</div>
+                </div>
+                <div>
+                  <div className="text-[#52635D]">Rank / Official Title</div>
+                  <div className="font-bold text-[#0B5345]">{member.roleTitle || 'Registered Member'}</div>
+                </div>
+                <div>
+                  <div className="text-[#52635D]">Member ID</div>
+                  <div className="font-mono font-bold text-[#0B5345]">{member.memberId}</div>
+                </div>
+                <div>
+                  <div className="text-[#52635D]">LGA / Ward</div>
+                  <div className="font-medium text-[#0F1E1A]">{member.lga} · {member.ward}</div>
+                </div>
+                <div>
+                  <div className="text-[#52635D]">Phone</div>
+                  <div className="font-mono text-[#0F1E1A]">{member.phone || '—'}</div>
+                </div>
+                <div className="flex items-end">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onRequestIdCard(member.id, idPhotoUrl || member.photoUrl, idPhotoConsent);
+                      setIdRequestSentMsg('Updated photo & ID Card request sent to Admin for approval.');
+                      setTimeout(() => setIdRequestSentMsg(''), 4000);
+                    }}
+                    className="px-3 py-1.5 bg-[#0B5345] text-white text-xs font-semibold rounded-lg hover:bg-[#07382F] cursor-pointer"
+                  >
+                    {isApproved ? 'Update Photo & Re-approve' : isPending ? 'Update Request' : 'Submit to Admin'}
+                  </button>
+                </div>
+              </div>
+              {idPhotoError && <p className="md:col-span-3 text-xs text-red-700">{idPhotoError}</p>}
+              {idRequestSentMsg && <p className="md:col-span-3 text-xs font-semibold text-[#0B5345]">{idRequestSentMsg}</p>}
+            </div>
+
+            {/* Official Front & Back ID Card Preview (locked stamp until Approved) */}
+            {previewMember && (
+              <div className="print-surface bg-white border border-[#DCE3E0] rounded-xl p-5 space-y-3">
+                <OfficialIdCardFaces
+                  member={previewMember}
+                  language={language}
+                  qrDataUrl={idQrDataUrl}
+                  watermarkStamp={
+                    isApproved
+                      ? undefined
+                      : isPending
+                      ? 'PENDING ADMIN APPROVAL'
+                      : isRejected
+                      ? 'DECLINED — RESUBMIT'
+                      : 'SUBMIT FOR ADMIN APPROVAL'
+                  }
+                />
+                <p className="no-print text-[11px] text-[#52635D]">
+                  Signatories: Coordinator Ismail Yahaya &amp; Secretary General Babangida Aliyu. Download to phone and Print unlock once Admin approves your ID card.
+                </p>
+              </div>
+            )}
+          </>
+        )}
+
+        {renderDeveloperFooter()}
       </div>
     );
   }
@@ -473,6 +980,7 @@ export function MemberPortalView({
             )}
           </div>
         </form>
+        {renderDeveloperFooter()}
       </div>
     );
   }
@@ -580,6 +1088,7 @@ export function MemberPortalView({
             </div>
           )}
         </div>
+        {renderDeveloperFooter()}
       </div>
     );
   }
@@ -621,6 +1130,7 @@ export function MemberPortalView({
             ))
           )}
         </div>
+        {renderDeveloperFooter()}
       </div>
     );
   }
@@ -659,6 +1169,7 @@ export function MemberPortalView({
             ))
           )}
         </div>
+        {renderDeveloperFooter()}
       </div>
     );
   }
@@ -769,6 +1280,7 @@ export function MemberPortalView({
             ))
           )}
         </div>
+        {renderDeveloperFooter()}
       </div>
     );
   }
@@ -840,6 +1352,7 @@ export function MemberPortalView({
             </p>
           )}
         </div>
+        {renderDeveloperFooter()}
       </div>
     );
   }
@@ -919,20 +1432,69 @@ export function MemberPortalView({
             <div className="flex flex-wrap items-center gap-2">
               <PushToggleButton language={language} />
               <PWAInstallButton language={language} compact />
-              {member && (
-                <button
-                  type="button"
-                  onClick={() => onViewIdCard(member)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#0B5345] text-white text-xs font-semibold rounded-lg hover:bg-[#07382F] whitespace-nowrap cursor-pointer"
-                >
-                  <CreditCard className="w-3.5 h-3.5" />
-                  {language === 'ha' ? 'Katin Shaida (ID)' : 'View Digital ID Card'}
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => onNavigate('member_id_card')}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#0B5345] text-white text-xs font-semibold rounded-lg hover:bg-[#07382F] whitespace-nowrap cursor-pointer"
+              >
+                <CreditCard className="w-3.5 h-3.5" />
+                {member?.idCardStatus === 'Approved'
+                  ? language === 'ha'
+                    ? 'Sauke Katin ID'
+                    : 'Download / Print ID Card'
+                  : language === 'ha'
+                  ? 'Katin Shaida (ID)'
+                  : 'My ID Card'}
+              </button>
             </div>
           </div>
         </div>
       </div>
+
+      {/* Featured Member Digital ID Card Banner */}
+      <button
+        type="button"
+        onClick={() => onNavigate('member_id_card')}
+        className="w-full text-left bg-white border border-[#DCE3E0] hover:border-[#0B5345]/50 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors cursor-pointer"
+      >
+        <div className="flex items-start gap-3.5">
+          <div className="w-11 h-11 rounded-lg bg-[#EAF2EF] border border-[#0B5345]/20 flex items-center justify-center shrink-0">
+            <CreditCard className="w-5 h-5 text-[#0B5345]" />
+          </div>
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-sm font-bold text-[#0F1E1A]">
+                {language === 'ha' ? 'Katin Shaida na DZPF (ID Card)' : 'Official DZPF Digital ID Card'}
+              </h3>
+              <span
+                className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${
+                  member?.idCardStatus === 'Approved'
+                    ? 'bg-[#EAF2EF] text-[#0B5345]'
+                    : member?.idCardStatus === 'PendingApproval'
+                    ? 'bg-[#FCF6DE] text-[#856404]'
+                    : member?.idCardStatus === 'Rejected'
+                    ? 'bg-red-50 text-red-700'
+                    : 'bg-[#F4F6F5] text-[#52635D]'
+                }`}
+              >
+                {member?.idCardStatus === 'Approved'
+                  ? 'Approved · Ready to Download & Print'
+                  : member?.idCardStatus === 'PendingApproval'
+                  ? 'Pending Admin Approval'
+                  : member?.idCardStatus === 'Rejected'
+                  ? 'Action Needed'
+                  : 'Add Photo & Request Approval'}
+              </span>
+            </div>
+            <p className="text-xs text-[#52635D] mt-1">
+              Upload your passport photo, verify your details &amp; rank, submit for Admin approval, then download to your phone or print with official Coordinator (Ismail Yahaya) &amp; Secretary General (Babangida Aliyu) signatures.
+            </p>
+          </div>
+        </div>
+        <span className="text-xs font-bold text-[#0B5345] whitespace-nowrap">
+          {member?.idCardStatus === 'Approved' ? 'Download / Print →' : 'Open ID Card →'}
+        </span>
+      </button>
 
       {/* Member Info Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -1102,10 +1664,24 @@ export function MemberPortalView({
 
       {/* Offline & Approved Documents Banner */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div className="bg-white border border-[#DCE3E0] rounded-xl p-5 flex items-center gap-3">
-          <Download className="w-5 h-5 text-[#0B5345] shrink-0" />
-          <div className="text-xs text-[#52635D]">
-            <strong className="text-[#0F1E1A]">Offline Ready (PWA):</strong> Cached notices, documents, and your ID card remain available even without internet.
+        <div className="bg-white border border-[#DCE3E0] rounded-xl p-5 flex items-start gap-3">
+          <Download className="w-5 h-5 text-[#0B5345] shrink-0 mt-0.5" />
+          <div className="text-xs text-[#52635D] space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <strong className="text-[#0F1E1A]">Offline App Status (PWA):</strong>
+              <span
+                className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                  isOnline
+                    ? 'bg-[#EAF2EF] text-[#0B5345]'
+                    : 'bg-[#FCF6DE] text-[#856404]'
+                }`}
+              >
+                {isOnline ? 'Online · Cached for Offline Use' : 'Offline Mode Active'}
+              </span>
+            </div>
+            <p>
+              All portal screens, saved member records, notices, documents, and your ID card PNG download/print work offline. Initial Google Sign-In and AI text drafting require internet.
+            </p>
           </div>
         </div>
         {approvedDocs.length > 0 && (
@@ -1121,6 +1697,8 @@ export function MemberPortalView({
           </button>
         )}
       </div>
+
+      {renderDeveloperFooter()}
     </div>
   );
 }
