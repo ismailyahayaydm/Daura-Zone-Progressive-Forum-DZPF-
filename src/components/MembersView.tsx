@@ -452,7 +452,14 @@ export function MembersView({
                                 {m.bankDetails?.bankName} ·{' '}
                                 <span className="font-mono">{m.bankDetails?.accountNumberMasked}</span>
                               </div>
-                              <div className="text-[#52635D]">{m.bankDetails?.accountName}</div>
+                              <div className="text-[#52635D] flex flex-wrap items-center gap-1.5">
+                                <span>{m.bankDetails?.accountName}</span>
+                                {m.bankReviewStatus === 'PendingReview' && (
+                                  <span className="px-1.5 py-0.5 rounded bg-[#FCF6DE] text-[#07382F] border border-[#D4AC0D] text-[10px] font-bold">
+                                    Needs Review
+                                  </span>
+                                )}
+                              </div>
                             </div>
                           ) : (
                             <span className="text-[#7A8C86] italic">Not linked yet</span>

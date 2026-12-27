@@ -9,6 +9,7 @@ import {
   FileText,
   Calendar,
   Bell,
+  BellRing,
   ShieldCheck,
   BookOpen,
   Settings,
@@ -50,6 +51,28 @@ import {
   signOutUser,
   testFirestoreConnection,
 } from './lib/firebase.ts';
+import {
+  decideFinanceApprovalDoc,
+  ensureUserAccountDoc,
+  saveAdminAccountDoc,
+  saveAuditLogDoc,
+  saveComplaintDoc,
+  saveEventDoc,
+  saveFinanceApprovalDoc,
+  saveFinanceDoc,
+  saveLeaderDoc,
+  saveMemberAndPrivateDoc,
+  saveNoticeDoc,
+  savePrivacyRequestDoc,
+  saveVaultDocumentDoc,
+  subscribeToDzpfLiveCollections,
+  toggleAdminAccountDoc,
+  updateComplaintStatusDoc,
+  updateFinanceStatusDoc,
+  updateMemberFieldsDoc,
+  updateMemberPrivateInfoDoc,
+  updatePrivacyStatusDoc,
+} from './lib/firestoreSync.ts';
 import type {
   AdminAccount,
   AppSection,
@@ -105,6 +128,7 @@ import { MembersView } from './components/MembersView.tsx';
 import { FinanceView } from './components/FinanceView.tsx';
 import { DocumentsView } from './components/DocumentsView.tsx';
 import { AdminSpeechStudioView } from './components/AdminSpeechStudioView.tsx';
+import { AdminRequestsHub } from './components/AdminRequestsHub.tsx';
 import {
   MemberPortalView,
   type MemberSelfProfileUpdate,
@@ -248,6 +272,16 @@ function DzpfApp() {
   const [quickOpenAddFinance, setQuickOpenAddFinance] = useState(false);
   const [payoutMemberTargetId, setPayoutMemberTargetId] = useState('');
   const [seedingMessage, setSeedingMessage] = useState('');
+  const [cloudConnected, setCloudConnected] = useState(false);
+  const [cloudSyncError, setCloudSyncError] = useState('');
+  const [bellOpen, setBellOpen] = useState(false);
+  const [liveToast, setLiveToast] = useState<{
+    id: string;
+    title: string;
+    detail: string;
+    target: AppSection;
+  } | null>(null);
+  const seenRequestKeysRef = useRef<Set<string> | null>(null);
 
   const copy = t(language);
   const isTrueSuperAdmin = authSession.isLiveAuth && authSession.role === 'super_admin';
@@ -284,12 +318,17 @@ function DzpfApp() {
   useEffect(() => saveCached('auditLogs', auditLogs), [auditLogs]);
 
   useEffect(() => {
-    testFirestoreConnection();
+    testFirestoreConnection().then((state) => {
+      if (state === 'connected') setCloudConnected(true);
+    });
     const unsub = onAuthStateChanged(auth, (firebaseUser) => {
       if (firebaseUser) {
         const emailLower = (firebaseUser.email || '').toLowerCase();
         const isBootstrapAdmin =
           firebaseUser.emailVerified && emailLower === 'ismailyahaya4real@gmail.com';
+        if (firebaseUser.emailVerified) {
+          ensureUserAccountDoc(firebaseUser, isBootstrapAdmin).catch(() => {});
+        }
         const matchedAdmin = firebaseUser.emailVerified
           ? adminAccountsRef.current.find(
               (a) => a.active && a.email.toLowerCase() === emailLower
@@ -319,11 +358,49 @@ function DzpfApp() {
         setAuthSession(GUEST_SESSION);
         setSuperAdminOverride(null);
         setSection('member_home');
+        seenRequestKeysRef.current = null;
       }
       setAuthReady(true);
     });
     return unsub;
   }, []);
+
+  // Real-time Firestore subscriptions across all collections (role-scoped & bounded)
+  useEffect(() => {
+    if (!authReady || !session.isLiveAuth || !auth.currentUser?.emailVerified) return;
+    setCloudSyncError('');
+    const mergeById = <T extends { id: string }>(live: T[], seed: T[]): T[] => {
+      const liveIds = new Set(live.map((item) => item.id));
+      return [...live, ...seed.filter((s) => !liveIds.has(s.id))];
+    };
+    const unsubs = subscribeToDzpfLiveCollections(session, {
+      onMembers: (liveMembers, fromServer) => {
+        if (fromServer) setCloudConnected(true);
+        setMembers(() => {
+          const liveIds = new Set(liveMembers.map((m) => m.id));
+          const liveMemberIds = new Set(liveMembers.map((m) => m.memberId));
+          const seedKeep = INITIAL_MEMBERS.filter(
+            (s) => !liveIds.has(s.id) && !liveMemberIds.has(s.memberId)
+          );
+          return [...liveMembers, ...seedKeep];
+        });
+      },
+      onLeaders: (liveLeaders) => setLeaders(mergeById(liveLeaders, INITIAL_LEADERS)),
+      onFinance: (liveFinance) => setFinance(mergeById(liveFinance, INITIAL_FINANCE)),
+      onApprovals: (liveApprovals) => setApprovals(liveApprovals),
+      onDocuments: (liveDocs) => setDocuments(mergeById(liveDocs, INITIAL_DOCUMENTS)),
+      onEvents: (liveEvents) => setEvents(mergeById(liveEvents, INITIAL_EVENTS)),
+      onNotices: (liveNotices) => setNotices(mergeById(liveNotices, INITIAL_NOTICES)),
+      onComplaints: (liveComplaints) => setComplaints(liveComplaints),
+      onPrivacyRequests: (livePrivacy) => setPrivacyRequests(livePrivacy),
+      onAuditLogs: (liveLogs) => setAuditLogs(liveLogs),
+      onAdminAccounts: (liveAdmins) => setAdminAccounts(mergeById(liveAdmins, INITIAL_ADMIN_ACCOUNTS)),
+      onSyncError: (msg) => setCloudSyncError(msg),
+    });
+    return () => {
+      unsubs.forEach((u) => u());
+    };
+  }, [authReady, session.isLiveAuth, session.uid, session.role, session.assignedLga, session.assignedWard]);
 
   // Re-evaluate live role if Super Admin updates the admin roster while a user is signed in
   useEffect(() => {
@@ -422,7 +499,7 @@ function DzpfApp() {
 
   const appendAudit = (action: string, targetCollection: string, targetId: string, summary: string) => {
     const entry: AuditLogEntry = {
-      id: `aud-${Date.now()}`,
+      id: `aud-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
       actorUid: session.uid,
       actorName: session.displayName,
       actorRole: session.role,
@@ -433,6 +510,9 @@ function DzpfApp() {
       timestamp: `${new Date().toISOString().replace('T', ' ').slice(0, 16)} UTC`,
     };
     setAuditLogs((prev) => [entry, ...prev]);
+    if (auth.currentUser?.emailVerified) {
+      saveAuditLogDoc(entry).catch(() => {});
+    }
   };
 
   // Strict RBAC scope filtering across the entire app
@@ -499,6 +579,143 @@ function DzpfApp() {
     [scopedMembers]
   );
 
+  const pendingBankReviewsCount = useMemo(
+    () => scopedMembers.filter((m) => m.bankReviewStatus === 'PendingReview').length,
+    [scopedMembers]
+  );
+
+  const pendingPaymentReviewsCount = useMemo(
+    () =>
+      canPerformAction(session, 'view_finance')
+        ? approvals.filter((a) => a.status === 'Pending').length +
+          finance.filter((f) => f.status === 'PendingProvider' || f.status === 'Disputed').length
+        : 0,
+    [approvals, finance, session]
+  );
+
+  const pendingPrivacyCount = useMemo(
+    () => privacyRequests.filter((r) => r.status === 'Open' || r.status === 'InReview').length,
+    [privacyRequests]
+  );
+
+  const pendingComplaintsCount = useMemo(
+    () =>
+      canPerformAction(session, 'view_all_complaints')
+        ? complaints.filter((c) => c.status === 'Received' || c.status === 'UnderReview').length
+        : 0,
+    [complaints, session]
+  );
+
+  const totalPendingRequests =
+    pendingAppsCount +
+    pendingIdApprovalsCount +
+    pendingBankReviewsCount +
+    pendingPaymentReviewsCount +
+    pendingPrivacyCount +
+    pendingComplaintsCount;
+
+  // Real-time pop-up alert toast whenever a NEW request arrives over Firestore
+  useEffect(() => {
+    if (isMemberMode || !cloudConnected) return;
+    const items: { key: string; title: string; detail: string; target: AppSection }[] = [];
+    scopedMembers
+      .filter((m) => m.status === 'Pending')
+      .forEach((m) =>
+        items.push({
+          key: `join:${m.id}`,
+          title: 'New Join Request',
+          detail: `${m.fullName} (${m.lga} / ${m.ward}) requested to join DZPF.`,
+          target: 'requests',
+        })
+      );
+    scopedMembers
+      .filter((m) => m.idCardStatus === 'PendingApproval')
+      .forEach((m) =>
+        items.push({
+          key: `id:${m.id}`,
+          title: 'New ID Card Request',
+          detail: `${m.fullName} submitted an official ID card for approval.`,
+          target: 'requests',
+        })
+      );
+    scopedMembers
+      .filter((m) => m.bankReviewStatus === 'PendingReview')
+      .forEach((m) =>
+        items.push({
+          key: `bank:${m.id}:${m.bankUpdatedAt || ''}`,
+          title: 'Bank Details Updated',
+          detail: `${m.fullName} submitted receiving bank details for review.`,
+          target: 'requests',
+        })
+      );
+    if (canPerformAction(session, 'view_finance')) {
+      approvals
+        .filter((a) => a.status === 'Pending')
+        .forEach((a) =>
+          items.push({
+            key: `apr:${a.id}`,
+            title: 'Payment / Payout Approval Needed',
+            detail: a.summary,
+            target: 'requests',
+          })
+        );
+      finance
+        .filter((f) => f.status === 'PendingProvider' || f.status === 'Disputed')
+        .forEach((f) =>
+          items.push({
+            key: `tx:${f.id}`,
+            title: 'Payment Pending Confirmation',
+            detail: `${f.payerOrPayee} · ${formatNgn(f.amountNgn)} (${f.status})`,
+            target: 'requests',
+          })
+        );
+    }
+    privacyRequests
+      .filter((r) => r.status === 'Open' || r.status === 'InReview')
+      .forEach((r) =>
+        items.push({
+          key: `prv:${r.id}`,
+          title: 'Member Privacy / Data Request',
+          detail: `${r.requestType} — ${r.memberName}`,
+          target: 'requests',
+        })
+      );
+    if (canPerformAction(session, 'view_all_complaints')) {
+      complaints
+        .filter((c) => c.status === 'Received' || c.status === 'UnderReview')
+        .forEach((c) =>
+          items.push({
+            key: `cmp:${c.id}`,
+            title: 'Confidential Member Report',
+            detail: `${c.subject} (${c.lga})`,
+            target: 'requests',
+          })
+        );
+    }
+
+    if (seenRequestKeysRef.current === null) {
+      seenRequestKeysRef.current = new Set(items.map((i) => i.key));
+      return;
+    }
+
+    const newlyArrived = items.filter((i) => !seenRequestKeysRef.current!.has(i.key));
+    items.forEach((i) => seenRequestKeysRef.current!.add(i.key));
+    if (newlyArrived.length > 0) {
+      const latest = newlyArrived[0];
+      setLiveToast({ id: latest.key, title: latest.title, detail: latest.detail, target: latest.target });
+      sendLocalPushNotification(`DZPF — ${latest.title}`, latest.detail);
+    }
+  }, [
+    isMemberMode,
+    cloudConnected,
+    scopedMembers,
+    approvals,
+    finance,
+    privacyRequests,
+    complaints,
+    session,
+  ]);
+
   const pieData = useMemo(() => {
     const sorted = [...lgaDistribution].sort((a, b) => b.count - a.count);
     const top5 = sorted.slice(0, 5).map((i) => ({ name: i.name, value: i.count }));
@@ -506,11 +723,17 @@ function DzpfApp() {
     return [...top5, { name: 'Other 7 LGAs', value: others }];
   }, [lgaDistribution]);
 
-  // Action Handlers
+  // Action Handlers (persisted live to Firestore + optimistic UI state)
+  const reportSyncFailure = (label: string, err: unknown) => {
+    console.error(`Firestore sync error (${label}):`, err);
+    setCloudSyncError(`Could not save ${label} to cloud. Please check your internet connection and retry.`);
+  };
+
   const handleAddMember = (newM: Omit<MemberRecord, 'id' | 'history'>) => {
     const created: MemberRecord = {
       ...newM,
       id: `mem-${Date.now()}`,
+      ownerUid: newM.ownerUid || (session.role === 'member' ? session.uid : undefined),
       history: [
         {
           date: new Date().toISOString().slice(0, 10),
@@ -520,6 +743,9 @@ function DzpfApp() {
       ],
     };
     setMembers((prev) => [created, ...prev]);
+    if (auth.currentUser?.emailVerified) {
+      saveMemberAndPrivateDoc(created).catch((err) => reportSyncFailure('member record', err));
+    }
     appendAudit('MEMBER_CREATED', 'members', created.memberId, `Registered ${created.fullName} (${created.lga}).`);
   };
 
@@ -528,6 +754,7 @@ function DzpfApp() {
     status: MemberRecord['status'],
     reason?: string
   ) => {
+    const target = members.find((m) => m.id === memberDocId);
     setMembers((prev) =>
       prev.map((m) =>
         m.id === memberDocId
@@ -547,19 +774,32 @@ function DzpfApp() {
           : m
       )
     );
+    if (auth.currentUser?.emailVerified && target) {
+      updateMemberFieldsDoc(memberDocId, {
+        status,
+        ...(status === 'Suspended' && reason ? { suspensionReason: reason.slice(0, 300) } : {}),
+      }).catch((err) => reportSyncFailure('member status', err));
+    }
     appendAudit('MEMBER_STATUS_CHANGED', 'members', memberDocId, `Updated status to ${status}${reason ? ` (${reason})` : ''}.`);
   };
 
   const handleUpdateMemberBankDetails = (memberDocId: string, details: MemberBankDetails) => {
+    const today = new Date().toISOString().slice(0, 10);
+    const nextReviewStatus: MemberRecord['bankReviewStatus'] = isMemberMode
+      ? 'PendingReview'
+      : 'Verified';
+    const target = members.find((m) => m.id === memberDocId);
     setMembers((prev) =>
       prev.map((m) =>
         m.id === memberDocId
           ? {
               ...m,
               bankDetails: details,
+              bankReviewStatus: nextReviewStatus,
+              bankUpdatedAt: today,
               history: [
                 {
-                  date: new Date().toISOString().slice(0, 10),
+                  date: today,
                   note: `Updated masked bank details (${details.bankName} ${details.accountNumberMasked}) with consent.`,
                   actor: session.displayName,
                 },
@@ -569,15 +809,40 @@ function DzpfApp() {
           : m
       )
     );
+    if (auth.currentUser?.emailVerified && target) {
+      updateMemberPrivateInfoDoc(target, { bankDetails: details })
+        .then(() =>
+          updateMemberFieldsDoc(memberDocId, {
+            bankReviewStatus: nextReviewStatus,
+            bankUpdatedAt: today,
+          })
+        )
+        .catch((err) => reportSyncFailure('bank details', err));
+    }
     appendAudit(
       'MEMBER_BANK_UPDATED',
       'members/private',
       memberDocId,
-      `Member updated consented receiving bank (${details.bankName} ${details.accountNumberMasked}).`
+      `Updated consented receiving bank (${details.bankName} ${details.accountNumberMasked}).`
     );
   };
 
+  const handleVerifyMemberBank = (memberDocId: string) => {
+    setMembers((prev) =>
+      prev.map((m) =>
+        m.id === memberDocId ? { ...m, bankReviewStatus: 'Verified' } : m
+      )
+    );
+    if (auth.currentUser?.emailVerified) {
+      updateMemberFieldsDoc(memberDocId, { bankReviewStatus: 'Verified' }).catch((err) =>
+        reportSyncFailure('bank verification', err)
+      );
+    }
+    appendAudit('MEMBER_BANK_VERIFIED', 'members', memberDocId, 'Admin verified member bank details.');
+  };
+
   const handleUpdateOwnProfile = (memberDocId: string, updates: MemberSelfProfileUpdate) => {
+    const target = members.find((m) => m.id === memberDocId);
     setMembers((prev) =>
       prev.map((m) =>
         m.id === memberDocId
@@ -600,6 +865,15 @@ function DzpfApp() {
           : m
       )
     );
+    if (auth.currentUser?.emailVerified && target) {
+      updateMemberFieldsDoc(memberDocId, {
+        occupation: updates.occupation.slice(0, 100),
+        community: updates.community.slice(0, 100),
+        photoConsent: updates.photoConsent,
+        ...(updates.photoUrl && updates.photoUrl.length <= 98000 ? { photoUrl: updates.photoUrl } : {}),
+      }).catch((err) => reportSyncFailure('profile update', err));
+      updateMemberPrivateInfoDoc(target, { phone: updates.phone }).catch(() => {});
+    }
     appendAudit(
       'MEMBER_PROFILE_UPDATED',
       'members',
@@ -632,6 +906,14 @@ function DzpfApp() {
           : m
       )
     );
+    if (auth.currentUser?.emailVerified) {
+      updateMemberFieldsDoc(memberDocId, {
+        idCardStatus: 'PendingApproval',
+        idCardRequestedAt: today,
+        ...(photoUrl && photoUrl.length <= 98000 ? { photoUrl } : {}),
+        ...(typeof photoConsent === 'boolean' ? { photoConsent } : {}),
+      }).catch((err) => reportSyncFailure('ID card request', err));
+    }
     appendAudit(
       'ID_CARD_REQUESTED',
       'members',
@@ -679,6 +961,13 @@ function DzpfApp() {
       ],
     };
     setMembers((prev) => [created, ...prev]);
+    if (auth.currentUser?.emailVerified) {
+      saveMemberAndPrivateDoc(created).catch((err) =>
+        reportSyncFailure('membership & ID card request', err)
+      );
+    } else {
+      setCloudSyncError('Please sign in with Google first so your join request reaches DZPF Admin.');
+    }
     appendAudit(
       'MEMBER_CREATED_ID_REQUESTED',
       'members',
@@ -718,6 +1007,14 @@ function DzpfApp() {
           : m
       )
     );
+    if (auth.currentUser?.emailVerified) {
+      updateMemberFieldsDoc(memberDocId, {
+        idCardStatus: decision,
+        ...(decision === 'Approved'
+          ? { idCardApprovedBy: session.displayName, idCardApprovedAt: today }
+          : { idCardRejectionReason: (reason || '').slice(0, 300) }),
+      }).catch((err) => reportSyncFailure('ID card decision', err));
+    }
     appendAudit(
       `ID_CARD_${decision.toUpperCase()}`,
       'members',
@@ -739,25 +1036,39 @@ function DzpfApp() {
       addedAt: new Date().toISOString().slice(0, 10),
     };
     setAdminAccounts((prev) => [created, ...prev]);
+    if (auth.currentUser?.emailVerified) {
+      saveAdminAccountDoc(created.id, admin).catch((err) => reportSyncFailure('admin account', err));
+    }
     appendAudit('ADMIN_ADDED', 'users', created.id, `Added ${created.fullName} as ${created.role}.`);
   };
 
   const handleToggleAdminActive = (id: string) => {
+    const existing = adminAccounts.find((a) => a.id === id);
+    const nextActive = existing ? !existing.active : false;
     setAdminAccounts((prev) =>
       prev.map((a) => (a.id === id ? { ...a, active: !a.active } : a))
     );
+    if (auth.currentUser?.emailVerified && existing) {
+      toggleAdminAccountDoc(id, nextActive).catch((err) => reportSyncFailure('admin status', err));
+    }
     appendAudit('ADMIN_STATUS_TOGGLED', 'users', id, 'Toggled admin account active status.');
   };
 
   const handleAddLeader = (leader: Omit<LeaderRecord, 'id'>) => {
     const created: LeaderRecord = { ...leader, id: `ld-${Date.now()}` };
     setLeaders((prev) => [created, ...prev]);
+    if (auth.currentUser?.emailVerified) {
+      saveLeaderDoc(created).catch((err) => reportSyncFailure('leader record', err));
+    }
     appendAudit('LEADER_ADDED', 'leaders', created.id, `Added ${created.fullName} as ${created.position}.`);
   };
 
   const handleAddFinance = (tx: Omit<FinanceRecord, 'id'>) => {
     const created: FinanceRecord = { ...tx, id: `tx-${Date.now()}` };
     setFinance((prev) => [created, ...prev]);
+    if (auth.currentUser?.emailVerified) {
+      saveFinanceDoc(created, session.uid).catch((err) => reportSyncFailure('finance entry', err));
+    }
     appendAudit('FINANCE_RECORDED', 'finance', created.receiptNo, `Recorded ${created.type} of ${formatNgn(created.amountNgn)}.`);
   };
 
@@ -765,6 +1076,11 @@ function DzpfApp() {
     setFinance((prev) =>
       prev.map((tx) => (tx.id === txId ? { ...tx, status, approvedBy: session.displayName } : tx))
     );
+    if (auth.currentUser?.emailVerified) {
+      updateFinanceStatusDoc(txId, status, session.displayName).catch((err) =>
+        reportSyncFailure('payment status', err)
+      );
+    }
     appendAudit('FINANCE_STATUS_UPDATED', 'finance', txId, `Updated payment status to ${status}.`);
     if (status === 'Confirmed') {
       sendLocalPushNotification('DZPF Payment Confirmed', `Transaction ${txId} has been verified and confirmed.`);
@@ -796,6 +1112,9 @@ function DzpfApp() {
       createdAt: new Date().toISOString(),
     };
     setApprovals((prev) => [req, ...prev]);
+    if (auth.currentUser?.emailVerified) {
+      saveFinanceApprovalDoc(req).catch((err) => reportSyncFailure('approval proposal', err));
+    }
     appendAudit('FINANCE_PROPOSAL_CREATED', 'financeApprovalRequests', req.id, summary);
   };
 
@@ -823,6 +1142,11 @@ function DzpfApp() {
           : a
       )
     );
+    if (auth.currentUser?.emailVerified) {
+      decideFinanceApprovalDoc(reqId, decision, session.uid, session.displayName, twoFactorConfirmed).catch(
+        (err) => reportSyncFailure('dual approval decision', err)
+      );
+    }
     appendAudit(
       `DUAL_APPROVAL_${decision.toUpperCase()}`,
       'financeApprovalRequests',
@@ -846,12 +1170,18 @@ function DzpfApp() {
       version: 1,
     };
     setDocuments((prev) => [created, ...prev]);
+    if (auth.currentUser?.emailVerified) {
+      saveVaultDocumentDoc(created, session.uid).catch((err) => reportSyncFailure('document', err));
+    }
     appendAudit('DOCUMENT_APPROVED', 'documents', created.refNumber, `Saved approved ${created.docType}: ${created.title}.`);
   };
 
   const handleAddEvent = (ev: Omit<EventRecord, 'id' | 'attendance'>) => {
     const created: EventRecord = { ...ev, id: `evt-${Date.now()}`, attendance: {} };
     setEvents((prev) => [created, ...prev]);
+    if (auth.currentUser?.emailVerified) {
+      saveEventDoc(created, session.uid).catch((err) => reportSyncFailure('event', err));
+    }
     appendAudit('EVENT_SCHEDULED', 'events', created.id, `Scheduled ${created.title} (${created.lga}).`);
   };
 
@@ -877,6 +1207,9 @@ function DzpfApp() {
       createdAt: new Date().toISOString().slice(0, 10),
     };
     setNotices((prev) => [created, ...prev]);
+    if (auth.currentUser?.emailVerified) {
+      saveNoticeDoc(created, session.uid).catch((err) => reportSyncFailure('notice', err));
+    }
     appendAudit('NOTICE_PUBLISHED', 'notices', created.id, `Published notice to ${created.scopeLga}: ${created.title}.`);
     sendLocalPushNotification(`DZPF Notice — ${created.scopeLga}`, created.title);
   };
@@ -894,7 +1227,18 @@ function DzpfApp() {
       createdAt: new Date().toISOString().slice(0, 10),
     };
     setComplaints((prev) => [created, ...prev]);
+    if (auth.currentUser?.emailVerified) {
+      saveComplaintDoc(created).catch((err) => reportSyncFailure('confidential report', err));
+    }
     appendAudit('COMPLAINT_FILED', 'complaints', created.caseRef, 'Confidential report filed (body redacted from audit log).');
+  };
+
+  const handleUpdateComplaintStatus = (id: string, status: ComplaintRecord['status']) => {
+    setComplaints((prev) => prev.map((c) => (c.id === id ? { ...c, status } : c)));
+    if (auth.currentUser?.emailVerified) {
+      updateComplaintStatusDoc(id, status).catch((err) => reportSyncFailure('complaint status', err));
+    }
+    appendAudit('COMPLAINT_STATUS_UPDATED', 'complaints', id, `Updated confidential case status to ${status}.`);
   };
 
   const handleSubmitPrivacyRequest = (
@@ -907,7 +1251,18 @@ function DzpfApp() {
       createdAt: new Date().toISOString().slice(0, 10),
     };
     setPrivacyRequests((prev) => [created, ...prev]);
+    if (auth.currentUser?.emailVerified) {
+      savePrivacyRequestDoc(created).catch((err) => reportSyncFailure('privacy request', err));
+    }
     appendAudit('PRIVACY_REQUEST_CREATED', 'privacyRequests', created.id, `${req.requestType} request for ${req.memberId}.`);
+  };
+
+  const handleUpdatePrivacyStatus = (id: string, status: PrivacyRequestRecord['status']) => {
+    setPrivacyRequests((prev) => prev.map((r) => (r.id === id ? { ...r, status } : r)));
+    if (auth.currentUser?.emailVerified) {
+      updatePrivacyStatusDoc(id, status).catch((err) => reportSyncFailure('privacy status', err));
+    }
+    appendAudit('PRIVACY_REQUEST_UPDATED', 'privacyRequests', id, `Updated status to ${status}.`);
   };
 
   const handleClearHistoryAndCache = async () => {
@@ -968,6 +1323,11 @@ function DzpfApp() {
 
     const items: { id: AppSection; label: string; icon: typeof LayoutDashboard; group?: 'admin' }[] = [
       { id: 'dashboard', label: copy.nav.dashboard, icon: LayoutDashboard },
+      {
+        id: 'requests',
+        label: language === 'ha' ? 'Buƙatu & Sanarwa' : 'Requests & Alerts',
+        icon: BellRing,
+      },
       { id: 'leadership', label: copy.nav.leadership, icon: GitBranch },
       { id: 'members', label: copy.nav.members, icon: Users },
     ];
@@ -1049,7 +1409,12 @@ function DzpfApp() {
                   }`}
                 >
                   <Icon className="w-4 h-4 shrink-0" />
-                  <span className="truncate">{item.label}</span>
+                  <span className="truncate flex-1 text-left">{item.label}</span>
+                  {item.id === 'requests' && totalPendingRequests > 0 && (
+                    <span className="px-1.5 py-0.5 text-[10px] font-bold bg-[#D4AC0D] text-[#07382F] rounded-full font-mono">
+                      {totalPendingRequests}
+                    </span>
+                  )}
                 </button>
               </div>
             );
@@ -1145,7 +1510,12 @@ function DzpfApp() {
                       }`}
                     >
                       <Icon className="w-4 h-4 shrink-0" />
-                      <span className="truncate">{item.label}</span>
+                      <span className="truncate flex-1 text-left">{item.label}</span>
+                      {item.id === 'requests' && totalPendingRequests > 0 && (
+                        <span className="px-1.5 py-0.5 text-[10px] font-bold bg-[#D4AC0D] text-[#07382F] rounded-full font-mono">
+                          {totalPendingRequests}
+                        </span>
+                      )}
                     </button>
                   </div>
                 );
@@ -1206,6 +1576,86 @@ function DzpfApp() {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            {!isMemberMode && (
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setBellOpen((prev) => !prev)}
+                  aria-label="Member requests and alerts"
+                  className={`relative p-2 rounded-lg border transition-colors cursor-pointer ${
+                    totalPendingRequests > 0
+                      ? 'bg-[#FCF6DE] border-[#D4AC0D] text-[#07382F]'
+                      : 'bg-white border-[#DCE3E0] text-[#0B5345] hover:bg-[#F4F6F5]'
+                  }`}
+                >
+                  <BellRing className="w-4 h-4" />
+                  {totalPendingRequests > 0 && (
+                    <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center font-mono">
+                      {totalPendingRequests > 99 ? '99+' : totalPendingRequests}
+                    </span>
+                  )}
+                </button>
+                {bellOpen && (
+                  <div className="absolute right-0 mt-2 w-72 sm:w-80 bg-white border border-[#DCE3E0] rounded-xl shadow-xl z-50 overflow-hidden text-xs">
+                    <div className="px-4 py-3 bg-[#0B5345] text-white flex items-center justify-between">
+                      <span className="font-bold">Pending Requests ({totalPendingRequests})</span>
+                      <button
+                        type="button"
+                        onClick={() => setBellOpen(false)}
+                        className="text-white/80 hover:text-white cursor-pointer"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                    <div className="divide-y divide-[#DCE3E0]">
+                      {[
+                        { label: 'Join Requests', count: pendingAppsCount },
+                        { label: 'ID Card Approvals', count: pendingIdApprovalsCount },
+                        { label: 'Bank Details Reviews', count: pendingBankReviewsCount },
+                        { label: 'Payment / Payout Reviews', count: pendingPaymentReviewsCount, hide: !canPerformAction(session, 'view_finance') },
+                        { label: 'Privacy / Data Requests', count: pendingPrivacyCount },
+                        { label: 'Confidential Reports', count: pendingComplaintsCount, hide: !canPerformAction(session, 'view_all_complaints') },
+                      ]
+                        .filter((r) => !r.hide)
+                        .map((row) => (
+                          <button
+                            key={row.label}
+                            type="button"
+                            onClick={() => {
+                              setBellOpen(false);
+                              setSection('requests');
+                            }}
+                            className="w-full px-4 py-2.5 flex items-center justify-between hover:bg-[#F4F6F5] cursor-pointer"
+                          >
+                            <span className="font-medium text-[#0F1E1A]">{row.label}</span>
+                            <span
+                              className={`font-mono font-bold px-2 py-0.5 rounded ${
+                                row.count > 0
+                                  ? 'bg-[#FCF6DE] text-[#07382F] border border-[#D4AC0D]'
+                                  : 'bg-[#F4F6F5] text-[#52635D]'
+                              }`}
+                            >
+                              {row.count}
+                            </span>
+                          </button>
+                        ))}
+                    </div>
+                    <div className="p-2.5 bg-[#F6FAF8] border-t border-[#DCE3E0]">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBellOpen(false);
+                          setSection('requests');
+                        }}
+                        className="w-full py-2 bg-[#0B5345] text-white font-bold rounded-lg hover:bg-[#07382F] cursor-pointer"
+                      >
+                        Open Requests &amp; Alerts Inbox →
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
             <PushToggleButton language={language} />
             <PWAInstallButton language={language} compact />
             <button
@@ -1295,6 +1745,20 @@ function DzpfApp() {
                 Dismiss
               </button>
             </div>
+          </div>
+        )}
+
+        {/* Live Cloud Sync Error Banner */}
+        {cloudSyncError && (
+          <div className="no-print bg-amber-50 border-b border-amber-300 px-4 sm:px-6 py-2 text-xs text-amber-900 flex items-center justify-between gap-3">
+            <span>{cloudSyncError}</span>
+            <button
+              type="button"
+              onClick={() => setCloudSyncError('')}
+              className="font-semibold underline cursor-pointer shrink-0"
+            >
+              Dismiss
+            </button>
           </div>
         )}
 
@@ -1397,6 +1861,37 @@ function DzpfApp() {
                       </div>
                     </div>
                   </div>
+
+                  {/* Pending Requests Alert Banner */}
+                  {totalPendingRequests > 0 && (
+                    <div className="bg-[#FCF6DE] border-2 border-[#D4AC0D] rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="flex items-start gap-3">
+                        <BellRing className="w-5 h-5 text-[#0B5345] shrink-0 mt-0.5" />
+                        <div className="text-xs text-[#07382F]">
+                          <div className="text-sm font-bold">
+                            {totalPendingRequests} Member Request{totalPendingRequests === 1 ? '' : 's'} Waiting For Your Action
+                          </div>
+                          <div className="mt-0.5">
+                            Join: <strong>{pendingAppsCount}</strong> · ID Cards: <strong>{pendingIdApprovalsCount}</strong> · Bank Reviews: <strong>{pendingBankReviewsCount}</strong>
+                            {canPerformAction(session, 'view_finance') && (
+                              <> · Payments: <strong>{pendingPaymentReviewsCount}</strong></>
+                            )}
+                            {' '}· Privacy: <strong>{pendingPrivacyCount}</strong>
+                            {canPerformAction(session, 'view_all_complaints') && (
+                              <> · Reports: <strong>{pendingComplaintsCount}</strong></>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setSection('requests')}
+                        className="px-4 py-2 bg-[#0B5345] text-white text-xs font-bold rounded-lg hover:bg-[#07382F] whitespace-nowrap cursor-pointer"
+                      >
+                        Review All Requests →
+                      </button>
+                    </div>
+                  )}
 
                   {/* 4 KPI Cards */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -1686,6 +2181,32 @@ function DzpfApp() {
                 </div>
               )}
 
+              {section === 'requests' && (
+                <AdminRequestsHub
+                  members={scopedMembers}
+                  finance={finance}
+                  approvals={approvals}
+                  privacyRequests={privacyRequests}
+                  complaints={complaints}
+                  session={session}
+                  language={language}
+                  cloudConnected={cloudConnected}
+                  onApproveJoin={(id) => handleUpdateMemberStatus(id, 'Active')}
+                  onRejectJoin={(id) => handleUpdateMemberStatus(id, 'Rejected')}
+                  onDecideIdCard={handleDecideIdCard}
+                  onViewIdCard={(m) => setIdCardMember(m)}
+                  onVerifyBank={handleVerifyMemberBank}
+                  onSendPayout={(m) => {
+                    setPayoutMemberTargetId(m.id);
+                    setSection('finance');
+                  }}
+                  onConfirmPayment={(txId) => handleUpdateTxStatus(txId, 'Confirmed')}
+                  onOpenFinance={() => setSection('finance')}
+                  onUpdatePrivacyStatus={handleUpdatePrivacyStatus}
+                  onUpdateComplaintStatus={handleUpdateComplaintStatus}
+                />
+              )}
+
               {section === 'leadership' && (
                 <LeadershipView
                   leaders={leaders}
@@ -1817,12 +2338,7 @@ function DzpfApp() {
                   privacyRequests={privacyRequests}
                   session={session}
                   language={language}
-                  onUpdatePrivacyStatus={(id, status) => {
-                    setPrivacyRequests((prev) =>
-                      prev.map((r) => (r.id === id ? { ...r, status } : r))
-                    );
-                    appendAudit('PRIVACY_REQUEST_UPDATED', 'privacyRequests', id, `Updated status to ${status}.`);
-                  }}
+                  onUpdatePrivacyStatus={handleUpdatePrivacyStatus}
                 />
               )}
 
@@ -1861,6 +2377,49 @@ function DzpfApp() {
           )}
         </main>
       </div>
+
+      {/* Real-Time New Request Pop-Up Alert Toast (Admin) */}
+      {liveToast && !isMemberMode && (
+        <div
+          role="alert"
+          className="no-print fixed bottom-4 right-4 z-50 max-w-sm w-[calc(100vw-2rem)] bg-[#0B5345] text-white border-2 border-[#D4AC0D] rounded-xl shadow-2xl p-4 space-y-2.5"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-center gap-2 text-[#FCF6DE] text-xs font-bold uppercase tracking-wider">
+              <BellRing className="w-4 h-4 text-[#D4AC0D]" />
+              {liveToast.title}
+            </div>
+            <button
+              type="button"
+              onClick={() => setLiveToast(null)}
+              className="text-white/75 hover:text-white cursor-pointer"
+              aria-label="Close alert"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          <p className="text-xs text-white/95 leading-relaxed">{liveToast.detail}</p>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setSection(liveToast.target);
+                setLiveToast(null);
+              }}
+              className="px-3 py-1.5 bg-[#D4AC0D] text-[#07382F] text-xs font-bold rounded-lg hover:bg-[#c29d0c] cursor-pointer"
+            >
+              View Request Now →
+            </button>
+            <button
+              type="button"
+              onClick={() => setLiveToast(null)}
+              className="px-2.5 py-1.5 text-xs text-white/80 hover:text-white cursor-pointer"
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Global Offline Connectivity Toast */}
       <OfflineIndicator language={language} />

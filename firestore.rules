@@ -107,7 +107,7 @@ service cloud.firestore {
 
     function isValidMember(d) {
       return d.keys().hasAll(['memberId', 'fullName', 'gender', 'ageGroup', 'lga', 'ward', 'status', 'photoConsent', 'dataConsent', 'createdAt', 'updatedAt'])
-        && d.keys().hasOnly(['memberId', 'ownerUid', 'fullName', 'gender', 'ageGroup', 'lga', 'ward', 'community', 'occupation', 'roleTitle', 'membershipDate', 'status', 'suspensionReason', 'photoUrl', 'photoConsent', 'dataConsent', 'idCardStatus', 'idCardRequestedAt', 'idCardApprovedBy', 'idCardApprovedAt', 'idCardRejectionReason', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['memberId', 'ownerUid', 'fullName', 'gender', 'ageGroup', 'lga', 'ward', 'community', 'occupation', 'roleTitle', 'membershipDate', 'status', 'suspensionReason', 'photoUrl', 'photoConsent', 'dataConsent', 'idCardStatus', 'idCardRequestedAt', 'idCardApprovedBy', 'idCardApprovedAt', 'idCardRejectionReason', 'bankReviewStatus', 'bankUpdatedAt', 'createdAt', 'updatedAt'])
         && d.memberId is string && d.memberId.size() >= 6 && d.memberId.size() <= 32 && d.memberId.matches('^DZPF/[A-Z]{2,3}/[0-9]{4}$')
         && isOptionalString(d, 'ownerUid', 128)
         && d.fullName is string && d.fullName.size() >= 2 && d.fullName.size() <= 120
@@ -129,6 +129,8 @@ service cloud.firestore {
         && isOptionalString(d, 'idCardApprovedBy', 120)
         && isOptionalString(d, 'idCardApprovedAt', 32)
         && isOptionalString(d, 'idCardRejectionReason', 300)
+        && (!('bankReviewStatus' in d) || d.bankReviewStatus in ['None', 'PendingReview', 'Verified'])
+        && isOptionalString(d, 'bankUpdatedAt', 32)
         && d.createdAt is timestamp
         && d.updatedAt is timestamp;
     }
@@ -260,9 +262,10 @@ service cloud.firestore {
 
     function isValidPrivacyRequest(d) {
       return d.keys().hasAll(['requesterUid', 'requestType', 'details', 'status', 'createdAt', 'updatedAt'])
-        && d.keys().hasOnly(['requesterUid', 'memberId', 'requestType', 'details', 'status', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['requesterUid', 'memberId', 'memberName', 'requestType', 'details', 'status', 'createdAt', 'updatedAt'])
         && isValidId(d.requesterUid)
         && isOptionalString(d, 'memberId', 32)
+        && isOptionalString(d, 'memberName', 120)
         && d.requestType in ['Correction', 'Deletion', 'DataExport', 'WithdrawConsent']
         && d.details is string && d.details.size() <= 1000
         && d.status in ['Open', 'InReview', 'Completed', 'Declined']
@@ -340,8 +343,9 @@ service cloud.firestore {
           canManageMemberScope(existing().lga, existing().ward) ||
           (
             existing().ownerUid == request.auth.uid
-            && incoming().diff(existing()).affectedKeys().hasOnly(['occupation', 'community', 'photoUrl', 'photoConsent', 'idCardStatus', 'idCardRequestedAt', 'idCardRejectionReason', 'updatedAt'])
+            && incoming().diff(existing()).affectedKeys().hasOnly(['occupation', 'community', 'photoUrl', 'photoConsent', 'idCardStatus', 'idCardRequestedAt', 'idCardRejectionReason', 'bankReviewStatus', 'bankUpdatedAt', 'updatedAt'])
             && (!('idCardStatus' in incoming()) || incoming().idCardStatus == 'PendingApproval' || incoming().idCardStatus == existing().idCardStatus)
+            && (!('bankReviewStatus' in incoming()) || incoming().bankReviewStatus == 'PendingReview' || incoming().bankReviewStatus == existing().bankReviewStatus)
           )
         );
 

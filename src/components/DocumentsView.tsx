@@ -18,6 +18,8 @@ import {
   CheckCircle2,
   FolderOpen,
   ArrowLeft,
+  MessageCircle,
+  ExternalLink,
 } from 'lucide-react';
 import type {
   DocumentType,
@@ -138,6 +140,9 @@ export function DocumentsView({
   const [vipName, setVipName] = useState('');
   const [vipOffice, setVipOffice] = useState(VIP_PRESETS[0].officePlaceholder);
   const [vipRecipientSelectsSchedule, setVipRecipientSelectsSchedule] = useState(true);
+  const [vipIncludeReplySlip, setVipIncludeReplySlip] = useState(true);
+  const [vipRsvpPhone, setVipRsvpPhone] = useState('08034415491');
+  const [vipRsvpEmail, setVipRsvpEmail] = useState('ismailyahaya4real@gmail.com');
   const [vipVisitDate, setVipVisitDate] = useState('');
   const [vipVisitTime, setVipVisitTime] = useState('');
   const [vipDelegation, setVipDelegation] = useState('7 Executive Members led by Coordinator Ismail Yahaya');
@@ -461,13 +466,23 @@ export function DocumentsView({
                         editableHint: vipRecipientSelectsSchedule,
                       },
                       { label: 'Delegation', value: vipDelegation },
-                      { label: 'RSVP / Contact', value: '08034415491 · Coordinator, DZPF' },
+                      {
+                        label: 'RSVP / Contact',
+                        value: `${vipRsvpPhone.trim() || '08034415491'} · ${vipSignatory}`,
+                      },
                     ],
                 signatories: [
                   { name: vipSignatory, role: vipSignatoryRole },
                   { name: vipSecName, role: 'Secretary General, DZPF' },
                 ],
                 sheetName: 'VIP Invitation',
+                rsvpReply: {
+                  phone: vipRsvpPhone.trim() || '08034415491',
+                  email: vipRsvpEmail.trim() || 'ismailyahaya4real@gmail.com',
+                  contactLabel: `${vipSignatory} · DZPF Secretariat`,
+                  includeSlip: vipIncludeReplySlip,
+                  isTraditionalRuler: vipType === 'Traditional Ruler / Emir',
+                },
               });
               return;
             }
@@ -710,6 +725,47 @@ export function DocumentsView({
                       </div>
                     </div>
                   )}
+                  <label className="flex items-start gap-2 text-xs font-semibold text-[#0B5345] cursor-pointer pt-1 border-t border-[#0B5345]/15">
+                    <input
+                      type="checkbox"
+                      checked={vipIncludeReplySlip}
+                      onChange={(e) => setVipIncludeReplySlip(e.target.checked)}
+                      className="mt-0.5 accent-[#0B5345]"
+                    />
+                    <span>
+                      Include Fill-and-Send-Back Reply Slip (Date &amp; Time confirmation form)
+                    </span>
+                  </label>
+                  {vipIncludeReplySlip && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                      <div>
+                        <label className="block font-medium text-[#52635D] mb-1">
+                          Return Reply WhatsApp / Phone
+                        </label>
+                        <input
+                          value={vipRsvpPhone}
+                          onChange={(e) => setVipRsvpPhone(e.target.value)}
+                          placeholder="e.g., 08034415491"
+                          className="w-full px-3 py-2 border border-[#DCE3E0] rounded-lg bg-white font-mono"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-medium text-[#52635D] mb-1">
+                          Return Reply Email
+                        </label>
+                        <input
+                          type="email"
+                          value={vipRsvpEmail}
+                          onChange={(e) => setVipRsvpEmail(e.target.value)}
+                          placeholder="e.g., ismailyahaya4real@gmail.com"
+                          className="w-full px-3 py-2 border border-[#DCE3E0] rounded-lg bg-white"
+                        />
+                      </div>
+                      <p className="sm:col-span-2 text-[11px] text-[#52635D] leading-relaxed">
+                        The downloaded letter gives the politician / traditional ruler (or their PA / Palace Secretary) a dedicated Date &amp; Time reply form with one-tap <strong>WhatsApp</strong> &amp; <strong>Email</strong> send-back to this contact, plus a printable tear-off slip and an editable Excel reply sheet.
+                      </p>
+                    </div>
+                  )}
                 </div>
                 <div className="sm:col-span-2">
                   <label className="block font-medium text-[#52635D] mb-1">Delegation</label>
@@ -886,58 +942,78 @@ export function DocumentsView({
                     onClick={async () => {
                       setIsExportingVip(true);
                       setVipActionStatus('');
-                      const formalDate = new Date().toLocaleDateString('en-GB', {
-                        day: 'numeric',
-                        month: 'long',
-                        year: 'numeric',
-                      });
-                      await downloadLetterAsExcel({
-                        filename: `dzpf-vip-invitation-${vipName || vipType}`,
-                        logoSrc: DZPF_ASSETS.logo,
-                        refNumber: savedRef,
-                        dateLabel: formalDate,
-                        recipientName: vipName || `[${preset.label} NAME]`,
-                        recipientAddress: vipOffice,
-                        subject: preset.defaultSubject,
-                        bodyText: generatedVipText,
-                        scheduleTitle: vipRecipientSelectsSchedule
-                          ? 'Visit Details & Recipient Scheduling'
-                          : 'Visit Schedule',
-                        scheduleRows: vipBody.trim()
-                          ? undefined
-                          : [
-                              {
-                                label: vipRecipientSelectsSchedule ? 'Select Visit Date' : 'Visit Date',
-                                value: displayVisitDate,
-                                editableHint: vipRecipientSelectsSchedule,
-                              },
-                              {
-                                label: vipRecipientSelectsSchedule ? 'Select Visit Time' : 'Visit Time',
-                                value: displayVisitTime,
-                                editableHint: vipRecipientSelectsSchedule,
-                              },
-                              { label: 'Delegation', value: vipDelegation },
-                              { label: 'RSVP / Contact', value: '08034415491 · Coordinator, DZPF' },
-                            ],
-                        signatories: [
-                          { name: vipSignatory, role: vipSignatoryRole },
-                          { name: vipSecName, role: 'Secretary General, DZPF' },
-                        ],
-                        sheetName: 'VIP Invitation',
-                      });
-                      setIsExportingVip(false);
-                      setVipActionStatus(
-                        'Downloaded invitation as Excel (.xlsx) with DZPF logo! Opens directly in Excel, Google Sheets, or WPS without needing a PDF reader.'
-                      );
+                      try {
+                        const formalDate = new Date().toLocaleDateString('en-GB', {
+                          day: 'numeric',
+                          month: 'long',
+                          year: 'numeric',
+                        });
+                        await downloadPrintableLetterHtml({
+                          filename: `dzpf-vip-invitation-${vipName || vipType}`,
+                          logoSrc: DZPF_ASSETS.logo,
+                          refNumber: savedRef,
+                          dateLabel: formalDate,
+                          recipientName: vipName || `[${preset.label} NAME]`,
+                          recipientAddress: vipOffice,
+                          subject: preset.defaultSubject,
+                          bodyText: generatedVipText,
+                          scheduleTitle: vipRecipientSelectsSchedule
+                            ? 'Visit Details & Recipient Scheduling'
+                            : 'Visit Schedule',
+                          scheduleRows: vipBody.trim()
+                            ? undefined
+                            : [
+                                {
+                                  label: vipRecipientSelectsSchedule ? 'Select Visit Date' : 'Visit Date',
+                                  value: displayVisitDate,
+                                  editableHint: vipRecipientSelectsSchedule,
+                                },
+                                {
+                                  label: vipRecipientSelectsSchedule ? 'Select Visit Time' : 'Visit Time',
+                                  value: displayVisitTime,
+                                  editableHint: vipRecipientSelectsSchedule,
+                                },
+                                { label: 'Delegation', value: vipDelegation },
+                                {
+                                  label: 'RSVP / Contact',
+                                  value: `${vipRsvpPhone.trim() || '08034415491'} · ${vipSignatory}`,
+                                },
+                              ],
+                          signatories: [
+                            { name: vipSignatory, role: vipSignatoryRole },
+                            { name: vipSecName, role: 'Secretary General, DZPF' },
+                          ],
+                          rsvpReply: {
+                            phone: vipRsvpPhone.trim() || '08034415491',
+                            email: vipRsvpEmail.trim() || 'ismailyahaya4real@gmail.com',
+                            contactLabel: `${vipSignatory} · DZPF Secretariat`,
+                            includeSlip: vipIncludeReplySlip,
+                            isTraditionalRuler: vipType === 'Traditional Ruler / Emir',
+                          },
+                        });
+                        setVipActionStatus(
+                          vipIncludeReplySlip
+                            ? 'Downloaded letter with official logo, colours & Fill-and-Send-Back Reply Form! Recipients can open it to pick a Date & Time and reply via WhatsApp/Email, or print/save as PDF.'
+                            : 'Downloaded printable letter with DZPF logo! Open to print or save as PDF.'
+                        );
+                      } catch (err) {
+                        setVipActionStatus(
+                          err instanceof Error ? err.message : 'Could not download letter right now.'
+                        );
+                      } finally {
+                        setIsExportingVip(false);
+                      }
                     }}
                     className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#0B5345] text-white text-xs font-semibold rounded-lg hover:bg-[#07382F] disabled:opacity-60 cursor-pointer"
                   >
                     {isExportingVip ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
                     ) : (
-                      <FileSpreadsheet className="w-3.5 h-3.5" />
+                      <Printer className="w-3.5 h-3.5" />
                     )}
-                    Download Excel (.xlsx)
+                    {vipIncludeReplySlip
+                      ? 'Download Letter + Reply Form (PDF)'
+                      : 'Download as PDF'}
                   </button>
                   <button
                     type="button"
@@ -945,54 +1021,88 @@ export function DocumentsView({
                     onClick={async () => {
                       setIsExportingVip(true);
                       setVipActionStatus('');
-                      const formalDate = new Date().toLocaleDateString('en-GB', {
-                        day: 'numeric',
-                        month: 'long',
-                        year: 'numeric',
-                      });
-                      await downloadPrintableLetterHtml({
-                        filename: `dzpf-vip-invitation-${vipName || vipType}`,
-                        logoSrc: DZPF_ASSETS.logo,
-                        refNumber: savedRef,
-                        dateLabel: formalDate,
-                        recipientName: vipName || `[${preset.label} NAME]`,
-                        recipientAddress: vipOffice,
-                        subject: preset.defaultSubject,
-                        bodyText: generatedVipText,
-                        scheduleTitle: vipRecipientSelectsSchedule
-                          ? 'Visit Details & Recipient Scheduling'
-                          : 'Visit Schedule',
-                        scheduleRows: vipBody.trim()
-                          ? undefined
-                          : [
-                              {
-                                label: vipRecipientSelectsSchedule ? 'Select Visit Date' : 'Visit Date',
-                                value: displayVisitDate,
-                                editableHint: vipRecipientSelectsSchedule,
-                              },
-                              {
-                                label: vipRecipientSelectsSchedule ? 'Select Visit Time' : 'Visit Time',
-                                value: displayVisitTime,
-                                editableHint: vipRecipientSelectsSchedule,
-                              },
-                              { label: 'Delegation', value: vipDelegation },
-                              { label: 'RSVP / Contact', value: '08034415491 · Coordinator, DZPF' },
-                            ],
-                        signatories: [
-                          { name: vipSignatory, role: vipSignatoryRole },
-                          { name: vipSecName, role: 'Secretary General, DZPF' },
-                        ],
-                      });
-                      setIsExportingVip(false);
-                      setVipActionStatus(
-                        'Downloaded printable letter as PDF / HTML with DZPF logo! Open to print or save as PDF.'
-                      );
+                      try {
+                        const formalDate = new Date().toLocaleDateString('en-GB', {
+                          day: 'numeric',
+                          month: 'long',
+                          year: 'numeric',
+                        });
+                        await downloadLetterAsExcel({
+                          filename: `dzpf-vip-invitation-${vipName || vipType}`,
+                          logoSrc: DZPF_ASSETS.logo,
+                          refNumber: savedRef,
+                          dateLabel: formalDate,
+                          recipientName: vipName || `[${preset.label} NAME]`,
+                          recipientAddress: vipOffice,
+                          subject: preset.defaultSubject,
+                          bodyText: generatedVipText,
+                          scheduleTitle: vipRecipientSelectsSchedule
+                            ? 'Visit Details & Recipient Scheduling'
+                            : 'Visit Schedule',
+                          scheduleRows: vipBody.trim()
+                            ? undefined
+                            : [
+                                {
+                                  label: vipRecipientSelectsSchedule ? 'Select Visit Date' : 'Visit Date',
+                                  value: displayVisitDate,
+                                  editableHint: vipRecipientSelectsSchedule,
+                                },
+                                {
+                                  label: vipRecipientSelectsSchedule ? 'Select Visit Time' : 'Visit Time',
+                                  value: displayVisitTime,
+                                  editableHint: vipRecipientSelectsSchedule,
+                                },
+                                { label: 'Delegation', value: vipDelegation },
+                                {
+                                  label: 'RSVP / Contact',
+                                  value: `${vipRsvpPhone.trim() || '08034415491'} · ${vipSignatory}`,
+                                },
+                              ],
+                          signatories: [
+                            { name: vipSignatory, role: vipSignatoryRole },
+                            { name: vipSecName, role: 'Secretary General, DZPF' },
+                          ],
+                          sheetName: 'VIP Invitation',
+                          rsvpReply: {
+                            phone: vipRsvpPhone.trim() || '08034415491',
+                            email: vipRsvpEmail.trim() || 'ismailyahaya4real@gmail.com',
+                            contactLabel: `${vipSignatory} · DZPF Secretariat`,
+                            includeSlip: vipIncludeReplySlip,
+                            isTraditionalRuler: vipType === 'Traditional Ruler / Emir',
+                          },
+                        });
+                        setVipActionStatus(
+                          vipIncludeReplySlip
+                            ? 'Downloaded 2-sheet Excel (.xlsx) workbook! Tab 1 is the Official Invitation Letter, and Tab 2 is the editable "RSVP Reply Form" for them to enter Date & Time and send back.'
+                            : 'Downloaded invitation as Excel (.xlsx) with DZPF logo!'
+                        );
+                      } catch (err) {
+                        setVipActionStatus(
+                          err instanceof Error ? err.message : 'Could not export Excel workbook.'
+                        );
+                      } finally {
+                        setIsExportingVip(false);
+                      }
                     }}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-[#0B5345] text-[#0B5345] bg-white text-xs font-semibold rounded-lg hover:bg-[#EAF2EF] disabled:opacity-60 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-[#0B5345] text-[#0B5345] bg-[#EAF2EF] text-xs font-semibold rounded-lg hover:bg-[#d7e8e1] disabled:opacity-60 cursor-pointer"
                   >
-                    <Printer className="w-3.5 h-3.5 text-[#0B5345]" />
-                    Download as PDF
+                    <FileSpreadsheet className="w-3.5 h-3.5" />
+                    {vipIncludeReplySlip
+                      ? 'Download Excel (.xlsx) + Reply Sheet'
+                      : 'Download Excel (.xlsx)'}
                   </button>
+                  <a
+                    href={`https://wa.me/?text=${encodeURIComponent(
+                      `Assalamu Alaikum ${vipName || preset.salutation},\n\nPlease find attached our official Courtesy Visit Invitation Letter from Daura Zone Progressive Forum (DZPF) — Ref: ${savedRef}.\n\nWe kindly leave the choice of a convenient Date and Time to your esteemed office. You can simply open the attached letter to fill and reply with your preferred Date & Time directly to ${vipRsvpPhone.trim() || '08034415491'} (WhatsApp) or ${vipRsvpEmail.trim() || 'ismailyahaya4real@gmail.com'}.\n\nWith highest regards,\n${vipSignatory} (${vipSignatoryRole})\nDaura Zone Progressive Forum (DZPF)`
+                    )}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#15803D] text-white text-xs font-semibold rounded-lg hover:bg-[#166534] cursor-pointer"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" />
+                    Send Cover Note on WhatsApp
+                    <ExternalLink className="w-3 h-3 opacity-80" />
+                  </a>
                   <button
                     type="button"
                     onClick={async () => {
@@ -1107,7 +1217,8 @@ export function DocumentsView({
                         Yandoma Ward, Ingawa LGA · Kwado · Katsina North Senatorial District
                       </p>
                       <p className="text-[11px] font-mono text-[#FCF6DE]/95 mt-0.5">
-                        TEL: 08034415491 &nbsp;|&nbsp; EMAIL: ismailyahaya4real@gmail.com
+                        TEL: {vipRsvpPhone.trim() || '08034415491'} &nbsp;|&nbsp; EMAIL:{' '}
+                        {vipRsvpEmail.trim() || 'ismailyahaya4real@gmail.com'}
                       </p>
                     </div>
                   </div>
@@ -1232,7 +1343,7 @@ export function DocumentsView({
                                   RSVP / Contact
                                 </td>
                                 <td className="py-2 px-4 font-mono font-semibold text-[#0F1E1A]">
-                                  08034415491 · Coordinator, DZPF
+                                  {vipRsvpPhone.trim() || '08034415491'} · {vipSignatory}
                                 </td>
                               </tr>
                             </tbody>
@@ -1305,6 +1416,82 @@ export function DocumentsView({
                         </div>
                       </div>
                     </div>
+
+                    {/* Official Tear-Off / Fill-and-Return Reply Slip Preview */}
+                    {vipIncludeReplySlip && (
+                      <div className="print-break-avoid pt-5">
+                        <div className="relative border-t border-dashed border-[#8A6D07] text-center mb-3">
+                          <span className="inline-block bg-white px-2.5 text-[9.5px] font-extrabold uppercase tracking-[0.12em] text-[#8A6D07] -translate-y-1/2">
+                            &#9986; Official Response &amp; Visit Confirmation Slip — Complete &amp; Return
+                          </span>
+                        </div>
+                        <div className="border-[1.5px] border-[#0B5345] rounded-lg overflow-hidden text-xs">
+                          <div className="bg-[#EAF2EF] text-[#0B5345] px-3.5 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[10px] font-extrabold uppercase tracking-[0.12em] border-b border-[#0B5345]/25">
+                            <span>
+                              {vipType === 'Traditional Ruler / Emir'
+                                ? 'Royal Palace / Office Schedule Confirmation'
+                                : 'Recipient Schedule Confirmation'}
+                            </span>
+                            <span className="font-mono text-[#0F1E1A]">REF: {savedRef}</span>
+                          </div>
+                          <table className="w-full text-[11px] border-collapse">
+                            <tbody>
+                              <tr className="border-t border-[#DCE3E0]">
+                                <td className="w-32 bg-[#F9FCFA] px-2.5 py-2 font-bold uppercase text-[9.5px] text-[#8A6D07] border-r border-[#DCE3E0]">
+                                  Confirmed Date
+                                </td>
+                                <td className="bg-[#FFFDF2] px-2.5 py-2 font-bold text-[#0B5345] border-r border-[#DCE3E0]">
+                                  ____ / ____ / 202__
+                                </td>
+                                <td className="w-32 bg-[#F9FCFA] px-2.5 py-2 font-bold uppercase text-[9.5px] text-[#8A6D07] border-r border-[#DCE3E0]">
+                                  Confirmed Time
+                                </td>
+                                <td className="bg-[#FFFDF2] px-2.5 py-2 font-bold text-[#0B5345]">
+                                  ____ : ____ AM/PM
+                                </td>
+                              </tr>
+                              <tr className="border-t border-[#DCE3E0]">
+                                <td className="bg-[#F9FCFA] px-2.5 py-2 font-bold uppercase text-[9.5px] text-[#8A6D07] border-r border-[#DCE3E0]">
+                                  {vipType === 'Traditional Ruler / Emir'
+                                    ? 'Palace / Venue'
+                                    : 'Confirmed Venue'}
+                                </td>
+                                <td className="bg-[#FFFDF2] px-2.5 py-2 text-[#52635D]" colSpan={3}>
+                                  &nbsp;
+                                </td>
+                              </tr>
+                              <tr className="border-t border-[#DCE3E0]">
+                                <td className="bg-[#F9FCFA] px-2.5 py-2 font-bold uppercase text-[9.5px] text-[#8A6D07] border-r border-[#DCE3E0]">
+                                  {vipType === 'Traditional Ruler / Emir'
+                                    ? 'Palace Secretary'
+                                    : 'PA / Officer'}
+                                </td>
+                                <td className="bg-[#FFFDF2] px-2.5 py-2 border-r border-[#DCE3E0]">
+                                  &nbsp;
+                                </td>
+                                <td className="bg-[#F9FCFA] px-2.5 py-2 font-bold uppercase text-[9.5px] text-[#8A6D07] border-r border-[#DCE3E0]">
+                                  Phone / WhatsApp
+                                </td>
+                                <td className="bg-[#FFFDF2] px-2.5 py-2">&nbsp;</td>
+                              </tr>
+                              <tr className="border-t border-[#DCE3E0]">
+                                <td className="bg-[#F9FCFA] px-2.5 py-2 font-bold uppercase text-[9.5px] text-[#8A6D07] border-r border-[#DCE3E0]">
+                                  Signature &amp; Stamp
+                                </td>
+                                <td className="bg-[#FFFDF2] px-2.5 py-3" colSpan={3}>
+                                  &nbsp;
+                                </td>
+                              </tr>
+                            </tbody>
+                          </table>
+                          <div className="bg-[#F2F7F5] border-t border-[#DCE3E0] px-3 py-1.5 text-[10px] text-[#3C504A] text-center">
+                            Return to <strong>{vipSignatory}</strong> · WhatsApp/Tel:{' '}
+                            <strong>{vipRsvpPhone.trim() || '08034415491'}</strong> · Email:{' '}
+                            <strong>{vipRsvpEmail.trim() || 'ismailyahaya4real@gmail.com'}</strong>
+                          </div>
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   {/* Authoritative Footer Band */}

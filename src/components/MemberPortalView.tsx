@@ -898,6 +898,21 @@ export function MemberPortalView({
         </div>
 
         <form onSubmit={handleSaveBank} className="bg-white border border-[#DCE3E0] rounded-xl p-6 space-y-4">
+          {!member && (
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-[#FCF6DE] border border-[#D4AC0D] rounded-lg p-3.5 text-xs text-[#07382F]">
+              <span>
+                <strong>Membership Profile Required:</strong> Submit your membership request first so your bank details can be linked to your official DZPF profile.
+              </span>
+              <button
+                type="button"
+                onClick={() => onNavigate('member_id_card')}
+                className="px-3 py-1.5 bg-[#0B5345] text-white font-semibold rounded-md whitespace-nowrap cursor-pointer"
+              >
+                Request to Join →
+              </button>
+            </div>
+          )}
+
           <div className="flex items-start gap-2.5 bg-[#EAF2EF] border border-[#0B5345]/20 rounded-lg p-3.5 text-xs text-[#0F1E1A]">
             <Shield className="w-4 h-4 text-[#0B5345] shrink-0 mt-0.5" />
             <div>
@@ -1521,6 +1536,27 @@ export function MemberPortalView({
           </div>
         </div>
       </div>
+
+      {/* Unlinked signed-in member join CTA */}
+      {session.isLiveAuth && !member && (
+        <button
+          type="button"
+          onClick={() => onNavigate('member_id_card')}
+          className="w-full text-left bg-[#FCF6DE] border-2 border-[#D4AC0D] rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer"
+        >
+          <div>
+            <h3 className="text-sm font-bold text-[#07382F]">
+              {language === 'ha' ? 'Aika Buƙatar Shiga DZPF' : 'Request to Join DZPF — Complete Membership Application'}
+            </h3>
+            <p className="text-xs text-[#3C504A] mt-0.5">
+              Your Google account ({session.email}) is signed in, but not yet registered on the DZPF member list. Submit your name, LGA/Ward, phone, and optional passport photo so Admin receives your request immediately.
+            </p>
+          </div>
+          <span className="px-3.5 py-2 bg-[#0B5345] text-white text-xs font-bold rounded-lg whitespace-nowrap">
+            Apply Now →
+          </span>
+        </button>
+      )}
 
       {/* Featured Member Digital ID Card Banner */}
       <button

@@ -47,6 +47,8 @@
         "idCardApprovedBy": { "type": "string", "maxLength": 120 },
         "idCardApprovedAt": { "type": "string", "maxLength": 32 },
         "idCardRejectionReason": { "type": "string", "maxLength": 300 },
+        "bankReviewStatus": { "type": "string", "enum": ["None", "PendingReview", "Verified"] },
+        "bankUpdatedAt": { "type": "string", "maxLength": 32 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -211,6 +213,7 @@
       "properties": {
         "requesterUid": { "type": "string", "maxLength": 128 },
         "memberId": { "type": "string", "maxLength": 32 },
+        "memberName": { "type": "string", "maxLength": 120 },
         "requestType": { "type": "string", "enum": ["Correction", "Deletion", "DataExport", "WithdrawConsent"] },
         "details": { "type": "string", "maxLength": 1000 },
         "status": { "type": "string", "enum": ["Open", "InReview", "Completed", "Declined"] },

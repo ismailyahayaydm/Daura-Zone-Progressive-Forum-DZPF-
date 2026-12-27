@@ -84,6 +84,19 @@ async function resolveLogoExcelImage(logoSrc: string): Promise<Image | undefined
   }
 }
 
+export interface RsvpReplyConfig {
+  /** Coordinator/Secretary phone or WhatsApp number where the dignitary replies. */
+  phone: string;
+  /** Optional email address where the dignitary can send their reply. */
+  email?: string;
+  /** Optional custom role label for the reply desk (e.g., "Coordinator, DZPF"). */
+  contactLabel?: string;
+  /** Whether to include a tear-off / interactive reply slip (Date & Time confirmation). */
+  includeSlip?: boolean;
+  /** If true, uses palace/royal-appropriate wording for Traditional Rulers / Emirs. */
+  isTraditionalRuler?: boolean;
+}
+
 export interface PrintableLetterPayload {
   filename: string;
   logoSrc: string;
@@ -101,6 +114,16 @@ export interface PrintableLetterPayload {
   signatories: { name: string; role: string }[];
   /** Optional custom worksheet name (max 31 chars, Excel rules enforced). */
   sheetName?: string;
+  /** Optional RSVP / Date & Time send-back reply slip config. */
+  rsvpReply?: RsvpReplyConfig;
+}
+
+export function normalizeWhatsAppDigits(phone: string): string {
+  const digits = phone.replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits.startsWith('234') && digits.length >= 12) return digits;
+  if (digits.startsWith('0') && digits.length === 11) return `234${digits.slice(1)}`;
+  return digits;
 }
 
 export function sanitizeFilename(name: string): string {
@@ -140,8 +163,7 @@ export function buildLetterExcelRows(payload: PrintableLetterPayload): Row[] {
         height: 60,
       },
       {
-        value:
-          'DAURA ZONE PROGRESSIVE FORUM (DZPF)\n"Unity, Progress & Sustainable Grassroots Development"\nYandoma Ward, Ingawa LGA · Katsina North Senatorial District\nTEL: 08034415491  |  EMAIL: ismailyahaya4real@gmail.com',
+        value: `DAURA ZONE PROGRESSIVE FORUM (DZPF)\n"Unity, Progress & Sustainable Grassroots Development"\nYandoma Ward, Ingawa LGA · Katsina North Senatorial District\nTEL: ${payload.rsvpReply?.phone?.trim() || '08034415491'}  |  EMAIL: ${payload.rsvpReply?.email?.trim() || 'ismailyahaya4real@gmail.com'}`,
         type: String,
         columnSpan: 3,
         backgroundColor: '#0B5345',
@@ -506,15 +528,412 @@ export function buildLetterExcelRows(payload: PrintableLetterPayload): Row[] {
   return rows;
 }
 
+export function buildReplySlipExcelRows(payload: PrintableLetterPayload): Row[] {
+  const rsvpPhone = payload.rsvpReply?.phone?.trim() || '08034415491';
+  const rsvpEmail = payload.rsvpReply?.email?.trim() || 'ismailyahaya4real@gmail.com';
+  const contactLabel = payload.rsvpReply?.contactLabel?.trim() || 'Coordinator, DZPF';
+  const isRoyal = Boolean(payload.rsvpReply?.isTraditionalRuler);
+
+  return [
+    [
+      {
+        value: 'DAURA ZONE PROGRESSIVE FORUM (DZPF) — OFFICIAL VISIT REPLY / RSVP FORM',
+        type: String,
+        columnSpan: 4,
+        backgroundColor: '#0B5345',
+        textColor: '#FCF6DE',
+        fontWeight: 'bold',
+        fontSize: 12,
+        align: 'center',
+        alignVertical: 'center',
+        wrap: true,
+        height: 38,
+        bottomBorderColor: '#D4AC0D',
+        bottomBorderStyle: 'thick',
+      },
+      null,
+      null,
+      null,
+    ],
+    [
+      {
+        value: isRoyal
+          ? 'Please kindly enter your preferred Date & Time in the cream boxes below, then return this file or send the date & time to our Secretariat via WhatsApp / Email.'
+          : 'Please type your confirmed Date & Time in the cream boxes below, then send this file (or a photo/WhatsApp message) back to DZPF Secretariat.',
+        type: String,
+        columnSpan: 4,
+        backgroundColor: '#F2F7F5',
+        textColor: '#0F1E1A',
+        fontStyle: 'italic',
+        fontSize: 10,
+        align: 'center',
+        alignVertical: 'center',
+        wrap: true,
+        height: 34,
+        bottomBorderColor: '#DCE3E0',
+        bottomBorderStyle: 'thin',
+      },
+      null,
+      null,
+      null,
+    ],
+    [{ value: '', height: 8 }],
+    [
+      {
+        value: 'REFERENCE NUMBER:',
+        type: String,
+        backgroundColor: '#F6FAF8',
+        textColor: '#8A6D07',
+        fontWeight: 'bold',
+        fontSize: 10,
+        borderColor: '#DCE3E0',
+        borderStyle: 'thin',
+        alignVertical: 'center',
+        height: 24,
+      },
+      {
+        value: payload.refNumber,
+        type: String,
+        columnSpan: 3,
+        backgroundColor: '#F6FAF8',
+        textColor: '#0F1E1A',
+        fontWeight: 'bold',
+        fontSize: 10,
+        borderColor: '#DCE3E0',
+        borderStyle: 'thin',
+        alignVertical: 'center',
+      },
+      null,
+      null,
+    ],
+    [
+      {
+        value: isRoyal ? 'FROM (ROYAL OFFICE):' : 'FROM (DIGNITARY):',
+        type: String,
+        backgroundColor: '#F6FAF8',
+        textColor: '#8A6D07',
+        fontWeight: 'bold',
+        fontSize: 10,
+        borderColor: '#DCE3E0',
+        borderStyle: 'thin',
+        alignVertical: 'center',
+        height: 24,
+      },
+      {
+        value: payload.recipientName,
+        type: String,
+        columnSpan: 3,
+        backgroundColor: '#F6FAF8',
+        textColor: '#0B5345',
+        fontWeight: 'bold',
+        fontSize: 11,
+        borderColor: '#DCE3E0',
+        borderStyle: 'thin',
+        alignVertical: 'center',
+        wrap: true,
+      },
+      null,
+      null,
+    ],
+    ...(payload.recipientAddress
+      ? ([
+          [
+            {
+              value: isRoyal ? 'PALACE / ADDRESS:' : 'OFFICE / ADDRESS:',
+              type: String,
+              backgroundColor: '#F6FAF8',
+              textColor: '#8A6D07',
+              fontWeight: 'bold',
+              fontSize: 10,
+              borderColor: '#DCE3E0',
+              borderStyle: 'thin',
+              alignVertical: 'center',
+              height: 24,
+            },
+            {
+              value: payload.recipientAddress,
+              type: String,
+              columnSpan: 3,
+              backgroundColor: '#F6FAF8',
+              textColor: '#3C504A',
+              fontStyle: 'italic',
+              fontSize: 10,
+              borderColor: '#DCE3E0',
+              borderStyle: 'thin',
+              alignVertical: 'center',
+              wrap: true,
+            },
+            null,
+            null,
+          ],
+        ] as Row[])
+      : []),
+    [{ value: '', height: 10 }],
+    [
+      {
+        value: 'TO BE COMPLETED BY RECIPIENT / PERSONAL ASSISTANT / PALACE SECRETARY',
+        type: String,
+        columnSpan: 4,
+        backgroundColor: '#0B5345',
+        textColor: '#FCF6DE',
+        fontWeight: 'bold',
+        fontSize: 10,
+        align: 'left',
+        alignVertical: 'center',
+        height: 24,
+      },
+      null,
+      null,
+      null,
+    ],
+    [
+      {
+        value: 'CONFIRMED VISIT DATE *',
+        type: String,
+        backgroundColor: '#FFFDF2',
+        textColor: '#8A6D07',
+        fontWeight: 'bold',
+        fontSize: 10,
+        borderColor: '#D4AC0D',
+        borderStyle: 'thin',
+        alignVertical: 'center',
+        height: 30,
+      },
+      {
+        value: '____ / ____ / 202__',
+        type: String,
+        columnSpan: 3,
+        backgroundColor: '#FFFDF2',
+        textColor: '#0B5345',
+        fontWeight: 'bold',
+        fontSize: 11,
+        borderColor: '#D4AC0D',
+        borderStyle: 'thin',
+        alignVertical: 'center',
+      },
+      null,
+      null,
+    ],
+    [
+      {
+        value: 'CONFIRMED VISIT TIME *',
+        type: String,
+        backgroundColor: '#FFFDF2',
+        textColor: '#8A6D07',
+        fontWeight: 'bold',
+        fontSize: 10,
+        borderColor: '#D4AC0D',
+        borderStyle: 'thin',
+        alignVertical: 'center',
+        height: 30,
+      },
+      {
+        value: '____ : ____  AM / PM',
+        type: String,
+        columnSpan: 3,
+        backgroundColor: '#FFFDF2',
+        textColor: '#0B5345',
+        fontWeight: 'bold',
+        fontSize: 11,
+        borderColor: '#D4AC0D',
+        borderStyle: 'thin',
+        alignVertical: 'center',
+      },
+      null,
+      null,
+    ],
+    [
+      {
+        value: isRoyal ? 'PALACE / MEETING VENUE' : 'CONFIRMED VENUE / OFFICE',
+        type: String,
+        backgroundColor: '#FFFDF2',
+        textColor: '#8A6D07',
+        fontWeight: 'bold',
+        fontSize: 10,
+        borderColor: '#D4AC0D',
+        borderStyle: 'thin',
+        alignVertical: 'center',
+        height: 30,
+      },
+      {
+        value: '',
+        type: String,
+        columnSpan: 3,
+        backgroundColor: '#FFFDF2',
+        textColor: '#0F1E1A',
+        fontSize: 11,
+        borderColor: '#D4AC0D',
+        borderStyle: 'thin',
+        alignVertical: 'center',
+      },
+      null,
+      null,
+    ],
+    [
+      {
+        value: isRoyal ? 'PALACE SECRETARY / REP' : 'CONTACT OFFICER / PA NAME',
+        type: String,
+        backgroundColor: '#FFFDF2',
+        textColor: '#8A6D07',
+        fontWeight: 'bold',
+        fontSize: 10,
+        borderColor: '#D4AC0D',
+        borderStyle: 'thin',
+        alignVertical: 'center',
+        height: 28,
+      },
+      {
+        value: '',
+        type: String,
+        columnSpan: 3,
+        backgroundColor: '#FFFDF2',
+        textColor: '#0F1E1A',
+        fontSize: 11,
+        borderColor: '#D4AC0D',
+        borderStyle: 'thin',
+        alignVertical: 'center',
+      },
+      null,
+      null,
+    ],
+    [
+      {
+        value: 'REPLY PHONE / WHATSAPP',
+        type: String,
+        backgroundColor: '#FFFDF2',
+        textColor: '#8A6D07',
+        fontWeight: 'bold',
+        fontSize: 10,
+        borderColor: '#D4AC0D',
+        borderStyle: 'thin',
+        alignVertical: 'center',
+        height: 28,
+      },
+      {
+        value: '',
+        type: String,
+        columnSpan: 3,
+        backgroundColor: '#FFFDF2',
+        textColor: '#0F1E1A',
+        fontSize: 11,
+        borderColor: '#D4AC0D',
+        borderStyle: 'thin',
+        alignVertical: 'center',
+      },
+      null,
+      null,
+    ],
+    [
+      {
+        value: 'PROTOCOL NOTES / INSTRUCTIONS',
+        type: String,
+        backgroundColor: '#FFFDF2',
+        textColor: '#8A6D07',
+        fontWeight: 'bold',
+        fontSize: 10,
+        borderColor: '#D4AC0D',
+        borderStyle: 'thin',
+        alignVertical: 'top',
+        wrap: true,
+        height: 44,
+      },
+      {
+        value: '',
+        type: String,
+        columnSpan: 3,
+        backgroundColor: '#FFFDF2',
+        textColor: '#0F1E1A',
+        fontSize: 11,
+        borderColor: '#D4AC0D',
+        borderStyle: 'thin',
+        alignVertical: 'top',
+        wrap: true,
+      },
+      null,
+      null,
+    ],
+    [
+      {
+        value: 'SIGNATURE & OFFICIAL STAMP',
+        type: String,
+        backgroundColor: '#FFFDF2',
+        textColor: '#8A6D07',
+        fontWeight: 'bold',
+        fontSize: 10,
+        borderColor: '#D4AC0D',
+        borderStyle: 'thin',
+        alignVertical: 'center',
+        height: 36,
+      },
+      {
+        value: '',
+        type: String,
+        columnSpan: 3,
+        backgroundColor: '#FFFDF2',
+        textColor: '#0F1E1A',
+        fontSize: 11,
+        borderColor: '#D4AC0D',
+        borderStyle: 'thin',
+        alignVertical: 'bottom',
+      },
+      null,
+      null,
+    ],
+    [{ value: '', height: 10 }],
+    [
+      {
+        value: `RETURN COMPLETED FORM TO:  ${contactLabel}  |  WHATSAPP / TEL: ${rsvpPhone}  |  EMAIL: ${rsvpEmail}`,
+        type: String,
+        columnSpan: 4,
+        backgroundColor: '#0B5345',
+        textColor: '#FCF6DE',
+        fontWeight: 'bold',
+        fontSize: 10,
+        align: 'center',
+        alignVertical: 'center',
+        wrap: true,
+        topBorderColor: '#D4AC0D',
+        topBorderStyle: 'thick',
+        height: 32,
+      },
+      null,
+      null,
+      null,
+    ],
+  ];
+}
+
 export async function buildLetterExcelBlob(
   payload: PrintableLetterPayload
 ): Promise<Blob> {
   const rows = buildLetterExcelRows(payload);
   const logoImage = await resolveLogoExcelImage(payload.logoSrc);
+  const cols = [{ width: 24 }, { width: 32 }, { width: 22 }, { width: 32 }];
+
+  if (payload.rsvpReply?.includeSlip) {
+    const replyRows = buildReplySlipExcelRows(payload);
+    const result = await writeXlsxFile([
+      {
+        data: rows,
+        sheet: sanitizeSheetName(payload.sheetName || payload.refNumber),
+        showGridLines: true,
+        columns: cols,
+        ...(logoImage ? { images: [logoImage] } : {}),
+      },
+      {
+        data: replyRows,
+        sheet: 'RSVP Reply Form',
+        showGridLines: true,
+        columns: cols,
+      },
+    ]);
+    return result.toBlob();
+  }
+
   const result = await writeXlsxFile(rows, {
     sheet: sanitizeSheetName(payload.sheetName || payload.refNumber),
     showGridLines: true,
-    columns: [{ width: 22 }, { width: 32 }, { width: 22 }, { width: 32 }],
+    columns: cols,
     ...(logoImage ? { images: [logoImage] } : {}),
   });
   return result.toBlob();
@@ -539,10 +958,18 @@ export async function downloadLetterAsExcel(
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
-export async function downloadPrintableLetterHtml(
-  payload: PrintableLetterPayload
-): Promise<void> {
-  const logoUrl = escapeHtml(await resolveLogoDataUrl(payload.logoSrc));
+function escapeJsonForScript(obj: unknown): string {
+  return JSON.stringify(obj)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026');
+}
+
+export function buildPrintableLetterHtml(
+  payload: PrintableLetterPayload,
+  logoDataUrl: string
+): string {
+  const logoUrl = escapeHtml(logoDataUrl);
   const safeRef = escapeHtml(payload.refNumber);
   const safeDate = escapeHtml(payload.dateLabel);
   const safeRecipient = escapeHtml(payload.recipientName);
@@ -554,6 +981,17 @@ export async function downloadPrintableLetterHtml(
   const safeScheduleTitle = escapeHtml(
     payload.scheduleTitle || 'Visit Details & Scheduling'
   );
+
+  const includeSlip = Boolean(payload.rsvpReply?.includeSlip);
+  const rsvpPhoneRaw = payload.rsvpReply?.phone?.trim() || '08034415491';
+  const rsvpEmailRaw = payload.rsvpReply?.email?.trim() || 'ismailyahaya4real@gmail.com';
+  const rsvpContactLabel = payload.rsvpReply?.contactLabel?.trim() || 'Coordinator, DZPF';
+  const isRoyal = Boolean(payload.rsvpReply?.isTraditionalRuler);
+  const waDigits = normalizeWhatsAppDigits(rsvpPhoneRaw);
+
+  const safeRsvpPhone = escapeHtml(rsvpPhoneRaw);
+  const safeRsvpEmail = escapeHtml(rsvpEmailRaw);
+  const safeRsvpLabel = escapeHtml(rsvpContactLabel);
 
   const scheduleHtml =
     payload.scheduleRows && payload.scheduleRows.length > 0
@@ -567,7 +1005,13 @@ export async function downloadPrintableLetterHtml(
                 (r, idx) =>
                   `<tr class="${idx % 2 === 0 ? 'alt' : ''}">
                     <td class="lbl">${escapeHtml(r.label)}</td>
-                    <td class="val">${escapeHtml(r.value)}</td>
+                    <td class="val" ${
+                      /date/i.test(r.label)
+                        ? 'id="letter-date-cell"'
+                        : /time/i.test(r.label)
+                          ? 'id="letter-time-cell"'
+                          : ''
+                    }>${escapeHtml(r.value)}</td>
                   </tr>`
               )
               .join('')}
@@ -587,7 +1031,226 @@ export async function downloadPrintableLetterHtml(
     )
     .join('');
 
-  const html = `<!doctype html>
+  const replySlipHtml = includeSlip
+    ? `
+    <div class="reply-slip">
+      <div class="cut-line"><span>&#9986; OFFICIAL RESPONSE &amp; VISIT CONFIRMATION SLIP — KINDLY COMPLETE &amp; RETURN</span></div>
+      <div class="reply-card">
+        <div class="reply-head">
+          <span>${isRoyal ? 'ROYAL PALACE / OFFICE' : 'RECIPIENT'} SCHEDULE CONFIRMATION</span>
+          <span class="mono">REF: ${safeRef}</span>
+        </div>
+        <table class="reply-table">
+          <tbody>
+            <tr>
+              <td class="rlbl">Confirmed Date</td>
+              <td class="rval"><span id="slip-date">____ / ____ / 202__</span></td>
+              <td class="rlbl">Confirmed Time</td>
+              <td class="rval"><span id="slip-time">____ : ____ AM/PM</span></td>
+            </tr>
+            <tr>
+              <td class="rlbl">${isRoyal ? 'Palace / Venue' : 'Confirmed Venue'}</td>
+              <td class="rval" colspan="3"><span id="slip-venue">&nbsp;</span></td>
+            </tr>
+            <tr>
+              <td class="rlbl">${isRoyal ? 'Palace Secretary / Rep' : 'PA / Contact Officer'}</td>
+              <td class="rval"><span id="slip-officer">&nbsp;</span></td>
+              <td class="rlbl">Phone / WhatsApp</td>
+              <td class="rval"><span id="slip-phone">&nbsp;</span></td>
+            </tr>
+            <tr>
+              <td class="rlbl">Protocol Notes</td>
+              <td class="rval" colspan="3"><span id="slip-notes">&nbsp;</span></td>
+            </tr>
+            <tr>
+              <td class="rlbl">Signature &amp; Stamp</td>
+              <td class="rval sig-box" colspan="3">&nbsp;</td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="reply-foot">
+          Kindly return to <strong>${safeRsvpLabel}</strong> · WhatsApp/Tel: <strong>${safeRsvpPhone}</strong> · Email: <strong>${safeRsvpEmail}</strong>
+        </div>
+      </div>
+    </div>`
+    : '';
+
+  const interactiveWidgetHtml = includeSlip
+    ? `
+    <section class="interactive-rsvp" aria-label="Reply with Date and Time">
+      <div class="ir-head">
+        <strong>Reply Back With Your Preferred Date &amp; Time</strong>
+        <span>(Screen only — automatically hidden when printing or saving as PDF)</span>
+      </div>
+      <p class="ir-desc">
+        ${isRoyal ? 'Your Royal Highness / Palace Secretary' : 'Honourable / Distinguished Recipient / Personal Assistant'}:
+        pick a convenient date and time below, then tap <strong>Send via WhatsApp</strong> or <strong>Send via Email</strong> to notify DZPF immediately — or tap <strong>Apply to Letter &amp; Print/PDF</strong>.
+      </p>
+      <div class="ir-grid">
+        <label>
+          <span>Confirmed Date *</span>
+          <input type="date" id="rsvp-date-input" />
+        </label>
+        <label>
+          <span>Confirmed Time *</span>
+          <input type="time" id="rsvp-time-input" />
+        </label>
+        <label class="ir-span2">
+          <span>${isRoyal ? 'Palace / Meeting Venue' : 'Office / Meeting Venue'}</span>
+          <input type="text" id="rsvp-venue-input" placeholder="${escapeHtml(payload.recipientAddress || 'Enter venue or office address')}" />
+        </label>
+        <label>
+          <span>${isRoyal ? 'Palace Secretary / Rep Name' : 'Responding Officer / PA Name'}</span>
+          <input type="text" id="rsvp-officer-input" placeholder="Optional" />
+        </label>
+        <label>
+          <span>Reply Contact Phone</span>
+          <input type="tel" id="rsvp-phone-input" placeholder="Optional" />
+        </label>
+        <label class="ir-span2">
+          <span>Additional Note / Protocol Instruction</span>
+          <textarea id="rsvp-notes-input" rows="2" placeholder="Optional note (e.g., arrive 15 mins early, ask for PA)"></textarea>
+        </label>
+      </div>
+      <div class="ir-actions">
+        <button type="button" class="btn-wa" id="btn-send-wa">Send Date &amp; Time via WhatsApp</button>
+        <button type="button" class="btn-mail" id="btn-send-mail">Send via Email</button>
+        <button type="button" class="btn-apply" id="btn-apply-print">Apply to Letter &amp; Print / Save PDF</button>
+      </div>
+      <div class="ir-status" id="ir-status" role="status"></div>
+    </section>
+    <script id="dzpf-rsvp-config" type="application/json">${escapeJsonForScript({
+      refNumber: payload.refNumber,
+      recipientName: payload.recipientName,
+      defaultVenue: payload.recipientAddress || '',
+      waDigits,
+      replyPhone: rsvpPhoneRaw,
+      replyEmail: rsvpEmailRaw,
+    })}</script>
+    <script>
+      (function () {
+        var cfgEl = document.getElementById('dzpf-rsvp-config');
+        if (!cfgEl) return;
+        var cfg = JSON.parse(cfgEl.textContent || '{}');
+        var dIn = document.getElementById('rsvp-date-input');
+        var tIn = document.getElementById('rsvp-time-input');
+        var vIn = document.getElementById('rsvp-venue-input');
+        var oIn = document.getElementById('rsvp-officer-input');
+        var pIn = document.getElementById('rsvp-phone-input');
+        var nIn = document.getElementById('rsvp-notes-input');
+        var statusEl = document.getElementById('ir-status');
+
+        function formatDate(val) {
+          if (!val) return '';
+          var dt = new Date(val + 'T00:00:00');
+          if (isNaN(dt.getTime())) return val;
+          return dt.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+        }
+
+        function formatTime(val) {
+          if (!val) return '';
+          var parts = val.split(':');
+          if (parts.length < 2) return val;
+          var h = parseInt(parts[0], 10);
+          var m = parts[1];
+          var ampm = h >= 12 ? 'PM' : 'AM';
+          h = h % 12 || 12;
+          return h + ':' + m + ' ' + ampm;
+        }
+
+        function syncSlip() {
+          var fDate = formatDate(dIn.value) || '____ / ____ / 202__';
+          var fTime = formatTime(tIn.value) || '____ : ____ AM/PM';
+          var venue = vIn.value.trim() || cfg.defaultVenue || ' ';
+          var officer = oIn.value.trim() || ' ';
+          var phone = pIn.value.trim() || ' ';
+          var notes = nIn.value.trim() || ' ';
+
+          var sDate = document.getElementById('slip-date');
+          var sTime = document.getElementById('slip-time');
+          var sVenue = document.getElementById('slip-venue');
+          var sOff = document.getElementById('slip-officer');
+          var sPhone = document.getElementById('slip-phone');
+          var sNotes = document.getElementById('slip-notes');
+          if (sDate) sDate.textContent = fDate;
+          if (sTime) sTime.textContent = fTime;
+          if (sVenue) sVenue.textContent = venue;
+          if (sOff) sOff.textContent = officer;
+          if (sPhone) sPhone.textContent = phone;
+          if (sNotes) sNotes.textContent = notes;
+
+          var lDate = document.getElementById('letter-date-cell');
+          var lTime = document.getElementById('letter-time-cell');
+          if (dIn.value && lDate) lDate.textContent = fDate + ' (Confirmed)';
+          if (tIn.value && lTime) lTime.textContent = fTime + ' (Confirmed)';
+        }
+
+        function buildMessage() {
+          var fDate = formatDate(dIn.value) || '[Please enter date]';
+          var fTime = formatTime(tIn.value) || '[Please enter time]';
+          var lines = [
+            'DZPF COURTESY VISIT CONFIRMATION',
+            'Ref: ' + (cfg.refNumber || ''),
+            'From: ' + (cfg.recipientName || ''),
+            'Confirmed Date: ' + fDate,
+            'Confirmed Time: ' + fTime,
+            'Venue: ' + (vIn.value.trim() || cfg.defaultVenue || 'As addressed')
+          ];
+          if (oIn.value.trim()) lines.push('Responding Officer / PA: ' + oIn.value.trim());
+          if (pIn.value.trim()) lines.push('Contact Phone: ' + pIn.value.trim());
+          if (nIn.value.trim()) lines.push('Notes: ' + nIn.value.trim());
+          return lines.join('\\n');
+        }
+
+        [dIn, tIn, vIn, oIn, pIn, nIn].forEach(function (el) {
+          if (el) el.addEventListener('input', syncSlip);
+        });
+
+        document.getElementById('btn-send-wa').addEventListener('click', function () {
+          syncSlip();
+          if (!dIn.value || !tIn.value) {
+            statusEl.textContent = 'Please select both a Date and Time first.';
+            statusEl.className = 'ir-status warn';
+            return;
+          }
+          var msg = buildMessage();
+          var target = cfg.waDigits ? ('https://wa.me/' + cfg.waDigits + '?text=' + encodeURIComponent(msg)) : ('https://wa.me/?text=' + encodeURIComponent(msg));
+          statusEl.textContent = 'Opening WhatsApp reply to ' + (cfg.replyPhone || 'DZPF Secretariat') + '...';
+          statusEl.className = 'ir-status ok';
+          var a = document.createElement('a');
+          a.href = target;
+          a.target = '_blank';
+          a.rel = 'noopener noreferrer';
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+        });
+
+        document.getElementById('btn-send-mail').addEventListener('click', function () {
+          syncSlip();
+          if (!dIn.value || !tIn.value) {
+            statusEl.textContent = 'Please select both a Date and Time first.';
+            statusEl.className = 'ir-status warn';
+            return;
+          }
+          var subject = 'DZPF Visit Confirmation — ' + (cfg.refNumber || '') + ' (' + (cfg.recipientName || '') + ')';
+          var mailUrl = 'mailto:' + encodeURIComponent(cfg.replyEmail || '') + '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(buildMessage());
+          statusEl.textContent = 'Opening Email reply to ' + (cfg.replyEmail || 'DZPF Secretariat') + '...';
+          statusEl.className = 'ir-status ok';
+          window.location.href = mailUrl;
+        });
+
+        document.getElementById('btn-apply-print').addEventListener('click', function () {
+          syncSlip();
+          statusEl.textContent = 'Reply slip updated! Opening print / Save as PDF...';
+          statusEl.className = 'ir-status ok';
+          setTimeout(function () { window.print(); }, 150);
+        });
+      })();
+    </script>`
+    : '';
+
+  return `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
@@ -595,63 +1258,98 @@ export async function downloadPrintableLetterHtml(
   <title>${safeSubject} — DZPF</title>
   <style>
     * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-    body { margin: 0; padding: 20px; background: #EEF2F0; font-family: Georgia, "Times New Roman", serif; color: #1A2925; }
-    .toolbar { max-width: 794px; margin: 0 auto 14px; display: flex; justify-content: space-between; align-items: center; gap: 10px; background: #ffffff; border: 1px solid #DCE3E0; border-radius: 10px; padding: 10px 14px; font-family: system-ui, -apple-system, sans-serif; font-size: 13px; }
+    body { margin: 0; padding: 18px; background: #EEF2F0; font-family: Georgia, "Times New Roman", serif; color: #1A2925; }
+    .toolbar { max-width: 794px; margin: 0 auto 14px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; background: #ffffff; border: 1px solid #DCE3E0; border-radius: 10px; padding: 10px 14px; font-family: system-ui, -apple-system, sans-serif; font-size: 13px; }
     .toolbar button { background: #0B5345; color: #fff; border: 0; border-radius: 8px; padding: 8px 14px; font-weight: 700; font-size: 12px; cursor: pointer; }
+    .interactive-rsvp { max-width: 794px; margin: 0 auto 16px; background: #FFFFFF; border: 2px solid #0B5345; border-radius: 10px; padding: 16px 18px; font-family: system-ui, -apple-system, sans-serif; box-shadow: 0 6px 20px rgba(7,56,47,0.08); }
+    .ir-head { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 6px; color: #0B5345; font-size: 14px; margin-bottom: 4px; }
+    .ir-head span { font-size: 11px; color: #52635D; font-weight: 500; }
+    .ir-desc { font-size: 12px; color: #3C504A; margin: 0 0 12px; line-height: 1.5; }
+    .ir-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .ir-span2 { grid-column: span 2; }
+    .ir-grid label { display: flex; flex-direction: column; gap: 4px; font-size: 11px; font-weight: 700; color: #0B5345; }
+    .ir-grid input, .ir-grid textarea { width: 100%; border: 1px solid #BFCBC6; border-radius: 7px; padding: 8px 10px; font-size: 13px; font-family: inherit; color: #0F1E1A; background: #FFFDF2; }
+    .ir-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    .ir-actions button { border: 0; border-radius: 8px; padding: 10px 14px; font-size: 12px; font-weight: 700; cursor: pointer; }
+    .btn-wa { background: #15803D; color: #fff; }
+    .btn-mail { background: #0B5345; color: #fff; }
+    .btn-apply { background: #D4AC0D; color: #07382F; }
+    .ir-status { font-size: 12px; font-weight: 600; margin-top: 8px; min-height: 16px; }
+    .ir-status.ok { color: #0B5345; }
+    .ir-status.warn { color: #B91C1C; }
     .sheet { position: relative; max-width: 794px; margin: 0 auto; background: #fff; border: 1px solid rgba(11,83,69,0.28); border-radius: 8px; overflow: hidden; box-shadow: 0 10px 28px rgba(7,56,47,0.08); }
-    .watermark { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 320px; height: 320px; border-radius: 50%; object-fit: cover; opacity: 0.05; pointer-events: none; }
-    .header { position: relative; background: #0B5345; color: #fff; padding: 22px 28px; display: flex; align-items: center; gap: 18px; border-bottom: 4px solid #D4AC0D; font-family: system-ui, -apple-system, sans-serif; }
+    .watermark { position: absolute; left: 50%; top: 44%; transform: translate(-50%, -50%); width: 320px; height: 320px; border-radius: 50%; object-fit: cover; opacity: 0.05; pointer-events: none; }
+    .header { position: relative; background: #0B5345; color: #fff; padding: 20px 26px; display: flex; align-items: center; gap: 18px; border-bottom: 4px solid #D4AC0D; font-family: system-ui, -apple-system, sans-serif; }
     .logo-ring { background: #fff; border-radius: 50%; padding: 4px; border: 2px solid #D4AC0D; flex-shrink: 0; }
-    .logo-ring img { width: 72px; height: 72px; border-radius: 50%; object-fit: cover; display: block; }
+    .logo-ring img { width: 70px; height: 70px; border-radius: 50%; object-fit: cover; display: block; }
     .eyebrow { font-size: 10px; letter-spacing: 0.2em; text-transform: uppercase; color: #FCF6DE; font-weight: 600; }
-    .org { font-size: 20px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; margin: 4px 0 3px; line-height: 1.2; }
+    .org { font-size: 19px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; margin: 4px 0 3px; line-height: 1.2; }
     .org span.u { border-bottom: 2px solid #D4AC0D; padding-bottom: 2px; display: inline-block; }
     .org span.gold { color: #D4AC0D; }
     .motto { font-size: 12px; font-style: italic; color: #FCF6DE; margin: 2px 0 0; }
     .meta-addr { font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; color: rgba(255,255,255,0.88); margin-top: 6px; }
     .meta-contact { font-size: 11px; font-family: ui-monospace, monospace; color: #FCF6DE; margin-top: 2px; }
-    .refbar { position: relative; background: #F2F7F5; border-bottom: 1px solid #D4DFD9; padding: 10px 30px; display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 12px; font-family: system-ui, -apple-system, sans-serif; }
+    .refbar { position: relative; background: #F2F7F5; border-bottom: 1px solid #D4DFD9; padding: 9px 28px; display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 12px; font-family: system-ui, -apple-system, sans-serif; }
     .refbar b { text-transform: uppercase; letter-spacing: 0.08em; }
     .ref-lbl { color: #8A6D07; }
     .date-lbl { color: #0B5345; }
-    .content { position: relative; padding: 28px 32px; font-size: 14px; line-height: 1.75; }
+    .content { position: relative; padding: 24px 30px; font-size: 13.5px; line-height: 1.68; }
     .to-lbl { font-family: system-ui, sans-serif; font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: #8A6D07; }
     .recipient { font-family: system-ui, sans-serif; font-size: 15px; font-weight: 800; text-transform: uppercase; color: #0B5345; margin-top: 2px; }
     .addr { font-size: 12.5px; font-style: italic; color: #3C504A; margin-top: 2px; }
-    .subject { margin: 18px 0; padding: 11px 16px; background: #F6FAF8; border-top: 1px solid rgba(11,83,69,0.25); border-bottom: 1px solid rgba(11,83,69,0.25); text-align: center; font-family: system-ui, sans-serif; font-size: 13px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: #0B5345; }
-    .subject .rule { width: 96px; height: 2px; background: #D4AC0D; margin: 6px auto 0; }
-    .body { white-space: pre-wrap; margin: 14px 0; }
-    .schedule { margin: 18px 0; border: 1px solid rgba(11,83,69,0.25); border-radius: 6px; overflow: hidden; font-family: system-ui, sans-serif; font-size: 12px; page-break-inside: avoid; }
-    .schedule-head { background: #0B5345; color: #FCF6DE; padding: 7px 14px; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.15em; }
+    .subject { margin: 16px 0; padding: 10px 16px; background: #F6FAF8; border-top: 1px solid rgba(11,83,69,0.25); border-bottom: 1px solid rgba(11,83,69,0.25); text-align: center; font-family: system-ui, sans-serif; font-size: 13px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: #0B5345; }
+    .subject .rule { width: 96px; height: 2px; background: #D4AC0D; margin: 5px auto 0; }
+    .body { white-space: pre-wrap; margin: 12px 0; }
+    .schedule { margin: 16px 0; border: 1px solid rgba(11,83,69,0.25); border-radius: 6px; overflow: hidden; font-family: system-ui, sans-serif; font-size: 12px; page-break-inside: avoid; }
+    .schedule-head { background: #0B5345; color: #FCF6DE; padding: 6px 14px; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.15em; }
     .schedule table { width: 100%; border-collapse: collapse; }
     .schedule tr.alt { background: #F9FCFA; }
-    .schedule td { padding: 8px 14px; border-top: 1px solid #DCE3E0; }
-    .schedule td.lbl { width: 165px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #8A6D07; }
+    .schedule td { padding: 7px 14px; border-top: 1px solid #DCE3E0; }
+    .schedule td.lbl { width: 170px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #8A6D07; }
     .schedule td.val { font-weight: 600; color: #0F1E1A; }
-    .signoff { margin-top: 28px; page-break-inside: avoid; font-family: system-ui, sans-serif; }
-    .signoff-head { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.12em; color: #52635D; margin-bottom: 18px; }
+    .signoff { margin-top: 22px; page-break-inside: avoid; font-family: system-ui, sans-serif; }
+    .signoff-head { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.12em; color: #52635D; margin-bottom: 14px; }
     .signoff-head span { color: #0B5345; border-bottom: 2px solid #D4AC0D; padding-bottom: 1px; }
     .sigs { display: flex; gap: 36px; flex-wrap: wrap; }
     .sig-col { flex: 1; min-width: 180px; }
-    .sig-line { height: 34px; border-bottom: 1px solid rgba(11,83,69,0.65); max-width: 210px; margin-bottom: 6px; }
+    .sig-line { height: 28px; border-bottom: 1px solid rgba(11,83,69,0.65); max-width: 210px; margin-bottom: 5px; }
     .sig-name { font-size: 12px; font-weight: 800; text-transform: uppercase; color: #0B5345; }
     .sig-role { font-size: 11px; font-style: italic; color: #52635D; }
+    .reply-slip { margin-top: 24px; page-break-inside: avoid; font-family: system-ui, -apple-system, sans-serif; }
+    .cut-line { border-top: 1.5px dashed #8A6D07; text-align: center; margin-bottom: 10px; position: relative; }
+    .cut-line span { display: inline-block; background: #fff; padding: 0 10px; font-size: 9.5px; font-weight: 800; letter-spacing: 0.12em; color: #8A6D07; transform: translateY(-50%); }
+    .reply-card { border: 1.5px solid #0B5345; border-radius: 6px; overflow: hidden; }
+    .reply-head { background: #EAF2EF; color: #0B5345; padding: 6px 12px; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 10px; font-weight: 800; letter-spacing: 0.12em; border-bottom: 1px solid rgba(11,83,69,0.25); }
+    .reply-head .mono { font-family: ui-monospace, monospace; color: #0F1E1A; }
+    .reply-table { width: 100%; border-collapse: collapse; font-size: 11px; }
+    .reply-table td { padding: 7px 10px; border-top: 1px solid #DCE3E0; border-right: 1px solid #DCE3E0; vertical-align: middle; }
+    .reply-table td:last-child { border-right: 0; }
+    .reply-table td.rlbl { width: 138px; background: #F9FCFA; font-weight: 700; color: #8A6D07; text-transform: uppercase; font-size: 9.5px; letter-spacing: 0.05em; }
+    .reply-table td.rval { background: #FFFDF2; font-weight: 700; color: #0B5345; min-height: 28px; }
+    .reply-table td.sig-box { height: 34px; }
+    .reply-foot { background: #F2F7F5; border-top: 1px solid #DCE3E0; padding: 6px 12px; font-size: 10px; color: #3C504A; text-align: center; }
     .footer { position: relative; background: #0B5345; border-top: 3px solid #D4AC0D; padding: 10px 24px; text-align: center; color: #fff; font-family: system-ui, sans-serif; }
     .footer .t1 { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.14em; color: #FCF6DE; }
     .footer .t2 { font-size: 9.5px; font-style: italic; color: rgba(255,255,255,0.88); margin-top: 2px; }
+    @media (max-width: 600px) {
+      .ir-grid { grid-template-columns: 1fr; }
+      .ir-span2 { grid-column: span 1; }
+      .header { flex-direction: column; text-align: center; }
+    }
     @page { size: A4; margin: 10mm; }
     @media print {
       body { padding: 0; background: #fff; }
-      .toolbar { display: none !important; }
+      .toolbar, .interactive-rsvp { display: none !important; }
       .sheet { box-shadow: none; border-radius: 0; max-width: none; }
     }
   </style>
 </head>
 <body>
   <div class="toolbar">
-    <span><strong>DZPF Official Letter</strong> · Open this file anytime or tap Print.</span>
-    <button type="button" onclick="window.print()">Print / Save</button>
+    <span><strong>DZPF Official Letter</strong> · Open anytime, fill the Reply Slip below, or tap Print / Save PDF.</span>
+    <button type="button" onclick="window.print()">Print / Save PDF</button>
   </div>
+  ${interactiveWidgetHtml}
   <div class="sheet">
     <img class="watermark" src="${logoUrl}" alt="" />
     <div class="header">
@@ -661,7 +1359,7 @@ export async function downloadPrintableLetterHtml(
         <div class="org"><span class="u">DAURA ZONE PROGRESSIVE FORUM <span class="gold">(DZPF)</span></span></div>
         <div class="motto">&ldquo;Unity, Progress &amp; Sustainable Grassroots Development&rdquo;</div>
         <div class="meta-addr">Yandoma Ward, Ingawa LGA · Kwado · Katsina North Senatorial District</div>
-        <div class="meta-contact">TEL: 08034415491 &nbsp;|&nbsp; EMAIL: ismailyahaya4real@gmail.com</div>
+        <div class="meta-contact">TEL: ${safeRsvpPhone} &nbsp;|&nbsp; EMAIL: ${safeRsvpEmail}</div>
       </div>
     </div>
     <div class="refbar">
@@ -679,6 +1377,7 @@ export async function downloadPrintableLetterHtml(
         <div class="signoff-head">Yours Faithfully, <span>FOR: DAURA ZONE PROGRESSIVE FORUM (DZPF)</span></div>
         <div class="sigs">${sigHtml}</div>
       </div>
+      ${replySlipHtml}
     </div>
     <div class="footer">
       <div class="t1">Daura Zone · 12 Local Government Areas of Katsina North Senatorial District</div>
@@ -687,7 +1386,13 @@ export async function downloadPrintableLetterHtml(
   </div>
 </body>
 </html>`;
+}
 
+export async function downloadPrintableLetterHtml(
+  payload: PrintableLetterPayload
+): Promise<void> {
+  const logoDataUrl = await resolveLogoDataUrl(payload.logoSrc);
+  const html = buildPrintableLetterHtml(payload, logoDataUrl);
   const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');

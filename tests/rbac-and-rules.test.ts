@@ -314,3 +314,102 @@ test('generates a valid .xlsx Excel workbook with recipient-selected date & time
   assert.equal(headerBytes[0], 0x50); // 'P'
   assert.equal(headerBytes[1], 0x4b); // 'K' (ZIP/XLSX signature)
 });
+
+test('normalizes Nigerian phone numbers for WhatsApp reply links', async () => {
+  const { normalizeWhatsAppDigits } = await import('../src/lib/letterExport.ts');
+  assert.equal(normalizeWhatsAppDigits('08034415491'), '2348034415491');
+  assert.equal(normalizeWhatsAppDigits('0803 441 5491'), '2348034415491');
+  assert.equal(normalizeWhatsAppDigits('+234 803-441-5491'), '2348034415491');
+  assert.equal(normalizeWhatsAppDigits(''), '');
+});
+
+test('builds multi-sheet Excel invitation with royal/standard RSVP reply slip and dynamic contact header', async () => {
+  const { buildLetterExcelBlob, buildLetterExcelRows, buildReplySlipExcelRows } = await import(
+    '../src/lib/letterExport.ts'
+  );
+  const royalPayload = {
+    filename: 'dzpf-emir-invitation',
+    logoSrc: '',
+    refNumber: 'DZPF/HQ/SEC/2026/0010',
+    dateLabel: '27 December 2026',
+    recipientName: 'His Royal Highness, The Emir',
+    recipientAddress: 'Emir Palace, Daura',
+    subject: 'Royal Courtesy Visit Request — DZPF',
+    bodyText: 'Your Royal Highness,\n\nWe humbly request a convenient date and time.',
+    signatories: [
+      { name: 'Ismail Yahaya', role: 'Coordinator, DZPF' },
+      { name: 'Babangida Aliyu', role: 'Secretary General, DZPF' },
+    ],
+    sheetName: 'Emir Invitation',
+    rsvpReply: {
+      phone: '08099998888',
+      email: 'palace-rsvp@dzpf.org',
+      contactLabel: 'DZPF Protocol Desk',
+      includeSlip: true,
+      isTraditionalRuler: true,
+    },
+  };
+
+  const letterRowsText = buildLetterExcelRows(royalPayload)
+    .flat()
+    .map((c) => (c && typeof c === 'object' && 'value' in c ? String(c.value ?? '') : ''))
+    .join('\n');
+  assert.ok(letterRowsText.includes('08099998888'));
+  assert.ok(letterRowsText.includes('palace-rsvp@dzpf.org'));
+
+  const replyRowsText = buildReplySlipExcelRows(royalPayload)
+    .flat()
+    .map((c) => (c && typeof c === 'object' && 'value' in c ? String(c.value ?? '') : ''))
+    .join('\n');
+  assert.ok(replyRowsText.includes('PALACE / MEETING VENUE'));
+  assert.ok(replyRowsText.includes('PALACE SECRETARY / REP'));
+  assert.ok(replyRowsText.includes('DZPF Protocol Desk'));
+  assert.ok(replyRowsText.includes('08099998888'));
+  assert.ok(replyRowsText.includes('palace-rsvp@dzpf.org'));
+
+  const blob = await buildLetterExcelBlob(royalPayload);
+  assert.ok(blob.size > 1500, 'Multi-sheet .xlsx blob should be non-empty');
+  const headerBytes = new Uint8Array(await blob.slice(0, 2).arrayBuffer());
+  assert.equal(headerBytes[0], 0x50);
+  assert.equal(headerBytes[1], 0x4b);
+});
+
+test('generates printable HTML letter with tear-off RSVP slip, WhatsApp/Email form, and XSS escaping', async () => {
+  const { buildPrintableLetterHtml } = await import('../src/lib/letterExport.ts');
+  const html = buildPrintableLetterHtml(
+    {
+      filename: 'dzpf-vip-html',
+      logoSrc: '',
+      refNumber: 'DZPF/HQ/SEC/2026/0011',
+      dateLabel: '27 December 2026',
+      recipientName: 'Hon. <script>alert(1)</script> Member',
+      recipientAddress: 'Katsina State House of Assembly',
+      subject: 'Courtesy Visit Request',
+      bodyText: 'Honourable Member,\n\nKindly confirm your preferred date and time.',
+      scheduleTitle: 'Visit Details & Scheduling',
+      scheduleRows: [
+        { label: 'Select Visit Date', value: 'At your convenience', editableHint: true },
+        { label: 'Select Visit Time', value: 'At your convenience', editableHint: true },
+      ],
+      signatories: [{ name: 'Ismail Yahaya', role: 'Coordinator, DZPF' }],
+      rsvpReply: {
+        phone: '08034415491',
+        email: 'ismailyahaya4real@gmail.com',
+        includeSlip: true,
+        isTraditionalRuler: false,
+      },
+    },
+    'data:image/png;base64,iVBORw0KGgo='
+  );
+
+  assert.ok(html.includes('id="btn-send-wa"'));
+  assert.ok(html.includes('id="btn-send-mail"'));
+  assert.ok(html.includes('id="btn-apply-print"'));
+  assert.ok(html.includes('id="slip-date"'));
+  assert.ok(html.includes('id="slip-time"'));
+  assert.ok(html.includes('"waDigits":"2348034415491"'));
+  assert.ok(!html.includes('<script>alert(1)</script>'), 'Must escape injected script tags in HTML');
+  assert.ok(html.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
+  assert.ok(html.includes('\\u003cscript\\u003ealert(1)\\u003c/script\\u003e'));
+});
+

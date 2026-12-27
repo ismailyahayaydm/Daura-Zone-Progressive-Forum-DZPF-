@@ -121,6 +121,8 @@ export interface MemberRecord {
   idCardApprovedBy?: string;
   idCardApprovedAt?: string;
   idCardRejectionReason?: string;
+  bankReviewStatus?: 'None' | 'PendingReview' | 'Verified';
+  bankUpdatedAt?: string;
   history: { date: string; note: string; actor: string }[];
 }
 
@@ -278,6 +280,7 @@ export interface AuditLogEntry {
 
 export type AppSection =
   | 'dashboard'
+  | 'requests'
   | 'leadership'
   | 'members'
   | 'finance'
