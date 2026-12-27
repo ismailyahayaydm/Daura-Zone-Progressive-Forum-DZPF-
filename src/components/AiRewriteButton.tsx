@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Loader2, RotateCcw, Sparkles } from 'lucide-react';
+import { fetchApiJson } from '../lib/dzpfUtils.ts';
 
 interface AiRewriteButtonProps {
   /** Current text value to rewrite when written in English. */
@@ -46,17 +47,17 @@ export function AiRewriteButton({
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 18_000);
     try {
-      const response = await fetch('/api/rewrite-letter', {
+      const res = await fetchApiJson('/api/rewrite-letter', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text: value, context }),
         signal: controller.signal,
       });
-      const data = await response.json();
-      if (!response.ok) {
-        setError(data.error || 'Could not rewrite text right now.');
+      if (res.error) {
+        setError(res.error);
         return;
       }
+      const data = res.data!;
       if (data.skipped) {
         setNoticeTone('info');
         setNotice(data.notice || 'AI Rewrite only rewrites messages written in English.');

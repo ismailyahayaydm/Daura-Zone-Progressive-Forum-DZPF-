@@ -21,7 +21,7 @@ import type {
   SpeechTone,
   VaultDocument,
 } from '../lib/types.ts';
-import { DAURA_LGAS, generateDocRef } from '../lib/dzpfUtils.ts';
+import { DAURA_LGAS, fetchApiJson, generateDocRef } from '../lib/dzpfUtils.ts';
 import { DZPF_ASSETS } from '../data/dzpfSeed.ts';
 import { copyTextSafely, downloadLetterAsExcel } from '../lib/letterExport.ts';
 
@@ -185,17 +185,16 @@ export function AdminSpeechStudioView({
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 38_000);
     try {
-      const response = await fetch('/api/generate-speech', {
+      const res = await fetchApiJson('/api/generate-speech', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
         signal: controller.signal,
       });
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data.error || 'Could not generate speech right now.');
+      if (res.error) {
+        throw new Error(res.error);
       }
-      return data as {
+      return res.data as {
         titleEn: string;
         titleHa: string;
         englishSpeech: string;

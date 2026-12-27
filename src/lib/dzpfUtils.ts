@@ -353,3 +353,40 @@ export function downloadTextFile(filename: string, content: string, mimeType = '
   document.body.removeChild(anchor);
   URL.revokeObjectURL(url);
 }
+
+export async function fetchApiJson<T = any>(
+  url: string,
+  options?: RequestInit
+): Promise<{ data?: T; error?: string }> {
+  try {
+    const response = await fetch(url, options);
+    const contentType = response.headers.get('content-type') || '';
+    const text = await response.text();
+
+    if (!contentType.includes('application/json')) {
+      if (!response.ok) {
+        return { error: `Server error (${response.status}): Please try again later.` };
+      }
+      return { error: 'Received invalid non-JSON response from server.' };
+    }
+
+    let parsed: any;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      return { error: 'Failed to parse server response. Please try again.' };
+    }
+
+    if (!response.ok) {
+      return { error: parsed.error || `Request failed with status ${response.status}` };
+    }
+
+    return { data: parsed };
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      return { error: 'Request took too long. Please check your network and try again.' };
+    }
+    return { error: err instanceof Error ? err.message : 'Network request failed.' };
+  }
+}
+

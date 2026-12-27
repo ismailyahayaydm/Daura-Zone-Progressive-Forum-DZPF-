@@ -27,7 +27,7 @@ import type {
   VaultDocument,
   VipRecipientType,
 } from '../lib/types.ts';
-import { canPerformAction, generateDocRef } from '../lib/dzpfUtils.ts';
+import { canPerformAction, fetchApiJson, generateDocRef } from '../lib/dzpfUtils.ts';
 import { t } from '../lib/i18n.ts';
 import { DZPF_ASSETS } from '../data/dzpfSeed.ts';
 import {
@@ -208,7 +208,7 @@ export function DocumentsView({
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 18_000);
     try {
-      const response = await fetch('/api/draft-letter', {
+      const res = await fetchApiJson('/api/draft-letter', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -225,11 +225,11 @@ export function DocumentsView({
         }),
         signal: controller.signal,
       });
-      const data = await response.json();
-      if (!response.ok) {
-        setDraftError(data.error || 'Could not generate draft.');
+      if (res.error) {
+        setDraftError(res.error);
         return;
       }
+      const data = res.data!;
       setLetterBody(data.draft || '');
       setDraftNoticeTone('success');
       setDraftNotice('Draft ready in the box below! Review details before saving or downloading.');
@@ -254,17 +254,16 @@ export function DocumentsView({
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 18_000);
     try {
-      const response = await fetch('/api/rewrite-letter', {
+      const res = await fetchApiJson('/api/rewrite-letter', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text, context }),
         signal: controller.signal,
       });
-      const data = await response.json();
-      if (!response.ok) {
-        return { error: data.error || 'Could not rewrite text right now.' };
+      if (res.error) {
+        return { error: res.error };
       }
-      return data;
+      return res.data!;
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') {
         return { error: 'Request took too long. Please check your internet and tap AI Rewrite again.' };

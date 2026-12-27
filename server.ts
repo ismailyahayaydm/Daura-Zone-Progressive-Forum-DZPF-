@@ -66,6 +66,22 @@ function sanitizeField(val: unknown, maxLen: number): string {
   return val.trim().slice(0, maxLen);
 }
 
+function safeParseJson(raw: string): any {
+  let cleaned = raw.trim();
+  if (cleaned.startsWith('```')) {
+    cleaned = cleaned.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+  }
+  try {
+    return JSON.parse(cleaned);
+  } catch {
+    const match = cleaned.match(/(\{[\s\S]*\}|\[[\s\S]*\])/);
+    if (match) {
+      return JSON.parse(match[1]);
+    }
+    throw new Error('Invalid JSON output from AI model');
+  }
+}
+
 function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error(`${label} timed out after ${Math.round(ms / 1000)}s. Please try again.`)), ms);
@@ -265,7 +281,7 @@ STRICT RULES:
 
     let parsed: { isEnglish?: boolean; rewritten?: string; reason?: string };
     try {
-      parsed = JSON.parse(raw);
+      parsed = safeParseJson(raw);
     } catch {
       res.status(502).json({ error: 'Could not parse rewrite response. Please try again.' });
       return;
