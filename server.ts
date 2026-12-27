@@ -528,11 +528,21 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.resolve(__dirname, 'dist');
-    app.use(express.static(distPath));
+    const noCacheFiles = new Set(['index.html', 'sw.js', 'registerSW.js', 'manifest.webmanifest']);
+    app.use(
+      express.static(distPath, {
+        setHeaders(res, filePath) {
+          if (noCacheFiles.has(path.basename(filePath))) {
+            res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+          }
+        },
+      })
+    );
     app.all('/api/*', (_req: Request, res: Response) => {
       res.status(404).json({ error: 'API route not found.' });
     });
     app.get('*', (_req: Request, res: Response) => {
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }

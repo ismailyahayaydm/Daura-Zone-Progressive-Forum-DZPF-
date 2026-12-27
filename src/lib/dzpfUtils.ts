@@ -364,6 +364,12 @@ export async function fetchApiJson<T = any>(
     const text = await response.text();
 
     if (!contentType.includes('application/json')) {
+      if (response.status === 404) {
+        return {
+          error:
+            'AI service is unavailable on this link (404). Please republish the app or open the live Development link so the server routes are active.',
+        };
+      }
       if (!response.ok) {
         return { error: `Server error (${response.status}): Please try again later.` };
       }
