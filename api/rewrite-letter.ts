@@ -1,0 +1,171 @@
+import { GoogleGenAI } from '@google/genai';
+
+function sanitizeField(val: unknown, maxLen: number): string {
+  if (typeof val !== 'string') return '';
+  return val.trim().slice(0, maxLen);
+}
+
+function parseBody(req: any): Record<string, any> {
+  if (!req?.body) return {};
+  if (typeof req.body === 'string') {
+    try {
+      return JSON.parse(req.body);
+    } catch {
+      return {};
+    }
+  }
+  return typeof req.body === 'object' ? req.body : {};
+}
+
+function safeParseJson(raw: string): any {
+  let cleaned = raw.trim();
+  if (cleaned.startsWith('```')) {
+    cleaned = cleaned.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+  }
+  try {
+    return JSON.parse(cleaned);
+  } catch {
+    const match = cleaned.match(/(\{[\s\S]*\}|\[[\s\S]*\])/);
+    if (match) {
+      return JSON.parse(match[1]);
+    }
+    throw new Error('Invalid JSON output from AI model');
+  }
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(new Error(`${label} timed out after ${Math.round(ms / 1000)}s. Please try again.`)),
+      ms
+    );
+    promise.then(
+      (val) => {
+        clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
+export default async function handler(req: any, res: any) {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Cache-Control', 'no-store');
+
+  if (req.method === 'OPTIONS') {
+    res.status(204).end();
+    return;
+  }
+  if (req.method !== 'POST') {
+    res.status(405).json({ error: 'Method not allowed.' });
+    return;
+  }
+
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    res.status(503).json({
+      error:
+        'GEMINI_API_KEY is not configured on this server. Add GEMINI_API_KEY in Vercel Project Settings → Environment Variables and redeploy.',
+    });
+    return;
+  }
+
+  const body = parseBody(req);
+  const text = sanitizeField(body.text, 4000);
+  const context = sanitizeField(body.context, 120) || 'Official Letter / Invitation';
+
+  if (!text) {
+    res.status(400).json({
+      error: 'Please enter a message body first before rewriting with AI.',
+    });
+    return;
+  }
+
+  const systemInstruction = `You are a senior English editor for Daura Zone Progressive Forum (DZPF), a civic and community development organization in Katsina State, Nigeria.
+First check whether the provided text is written primarily in English.
+- If it is NOT primarily in English (for example, Hausa), set isEnglish to false, leave rewritten as an empty string, and explain briefly in reason.
+- If it IS in English, set isEnglish to true and rewrite it to be:
+  1. Professional, polite, and respectful in tone (appropriate for civic leaders, government officials, or formal correspondence).
+  2. Written in good, natural, grammatically correct English.
+  3. Simple, clear, and easy to understand — prefer short, direct sentences and plain words over heavy jargon.
+STRICT RULES:
+- Keep EVERY original fact exactly as given: names, titles, dates, times, venues, phone numbers, emails, reference numbers, amounts, and bracketed placeholders like [TO BE PROVIDED].
+- Do NOT invent new details, promises, or commitments.
+- Do NOT add markdown formatting (no **bold**, no # headings) or commentary inside rewritten.
+- Preserve sensible paragraph breaks.`;
+
+  try {
+    const geminiClient = new GoogleGenAI({ apiKey });
+    const interaction = await withTimeout(
+      geminiClient.interactions.create({
+        model: 'gemini-3.5-flash-lite',
+        input: `Document Type: ${context}\n\nText to review and rewrite:\n${text}`,
+        system_instruction: systemInstruction,
+        generation_config: {
+          thinking_level: 'minimal',
+        },
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              isEnglish: { type: 'boolean' },
+              rewritten: { type: 'string' },
+              reason: { type: 'string' },
+            },
+            required: ['isEnglish', 'rewritten', 'reason'],
+          },
+        },
+        store: false,
+      }),
+      25_000,
+      'AI rewrite'
+    );
+
+    const raw = (interaction.output_text || '').trim();
+    if (!raw) {
+      res.status(502).json({ error: 'Rewrite service returned an empty response. Please try again.' });
+      return;
+    }
+
+    let parsed: { isEnglish?: boolean; rewritten?: string; reason?: string };
+    try {
+      parsed = safeParseJson(raw);
+    } catch {
+      res.status(502).json({ error: 'Could not parse rewrite response. Please try again.' });
+      return;
+    }
+
+    if (!parsed.isEnglish) {
+      res.status(200).json({
+        skipped: true,
+        rewritten: '',
+        notice:
+          parsed.reason ||
+          'This text does not appear to be in English. AI Rewrite only polishes English messages.',
+      });
+      return;
+    }
+
+    const rewritten = (parsed.rewritten || '').trim();
+    if (!rewritten) {
+      res.status(502).json({ error: 'Rewrite returned empty text. Please try again.' });
+      return;
+    }
+
+    res.status(200).json({
+      skipped: false,
+      rewritten,
+      notice: 'Done! Rewritten in clear, simple English above.',
+    });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Unable to rewrite text right now.';
+    console.error('Rewrite letter error:', message);
+    res.status(500).json({ error: `Rewrite failed: ${message}` });
+  }
+}

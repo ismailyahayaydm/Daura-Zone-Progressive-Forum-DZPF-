@@ -367,7 +367,7 @@ export async function fetchApiJson<T = any>(
       if (response.status === 404) {
         return {
           error:
-            'AI service is unavailable on this link (404). Please republish the app or open the live Development link so the server routes are active.',
+            'AI service is unavailable on this link (404). Push the latest update to GitHub so your hosting server deploys the /api routes.',
         };
       }
       if (!response.ok) {
