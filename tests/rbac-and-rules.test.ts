@@ -356,6 +356,10 @@ test('builds multi-sheet Excel invitation with royal/standard RSVP reply slip an
     .join('\n');
   assert.ok(letterRowsText.includes('08099998888'));
   assert.ok(letterRowsText.includes('palace-rsvp@dzpf.org'));
+  assert.ok(letterRowsText.includes('ATTACHED COPY — FILL-AND-SEND-BACK REPLY FORM'));
+  assert.ok(letterRowsText.includes('CONFIRMED VISIT DATE *'));
+  assert.ok(letterRowsText.includes('CONFIRMED VISIT TIME *'));
+  assert.ok(letterRowsText.includes('DZPF Protocol Desk'));
 
   const replyRowsText = buildReplySlipExcelRows(royalPayload)
     .flat()
@@ -407,6 +411,13 @@ test('generates printable HTML letter with tear-off RSVP slip, WhatsApp/Email fo
   assert.ok(html.includes('id="btn-apply-print"'));
   assert.ok(html.includes('id="slip-date"'));
   assert.ok(html.includes('id="slip-time"'));
+  assert.ok(html.includes('From (Dignitary)'));
+  assert.ok(html.includes('href="#interactive-rsvp"'));
+  assert.ok(html.includes('overflow: visible'));
+  assert.ok(
+    html.indexOf('<div class="sheet">') < html.indexOf('id="interactive-rsvp"'),
+    'Interactive reply form should appear attached right below the invitation letter sheet'
+  );
   assert.ok(html.includes('"waDigits":"2348034415491"'));
   assert.ok(!html.includes('<script>alert(1)</script>'), 'Must escape injected script tags in HTML');
   assert.ok(html.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));

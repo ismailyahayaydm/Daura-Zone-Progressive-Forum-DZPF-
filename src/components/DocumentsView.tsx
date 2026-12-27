@@ -993,7 +993,7 @@ export function DocumentsView({
                         });
                         setVipActionStatus(
                           vipIncludeReplySlip
-                            ? 'Downloaded letter with official logo, colours & Fill-and-Send-Back Reply Form! Recipients can open it to pick a Date & Time and reply via WhatsApp/Email, or print/save as PDF.'
+                            ? 'Downloaded Invitation Letter with official logo, colours & Fill-and-Send-Back Reply Form attached right below the letter! Recipients can open it to fill Date & Time, send via WhatsApp/Email, or print/save as PDF.'
                             : 'Downloaded printable letter with DZPF logo! Open to print or save as PDF.'
                         );
                       } catch (err) {
@@ -1073,7 +1073,7 @@ export function DocumentsView({
                         });
                         setVipActionStatus(
                           vipIncludeReplySlip
-                            ? 'Downloaded 2-sheet Excel (.xlsx) workbook! Tab 1 is the Official Invitation Letter, and Tab 2 is the editable "RSVP Reply Form" for them to enter Date & Time and send back.'
+                            ? 'Downloaded Excel (.xlsx) with the Invitation Letter AND the Fill-and-Send-Back Reply Form attached right below it on Tab 1 (plus a standalone Tab 2 copy)!'
                             : 'Downloaded invitation as Excel (.xlsx) with DZPF logo!'
                         );
                       } catch (err) {
@@ -1437,6 +1437,16 @@ export function DocumentsView({
                           <table className="w-full text-[11px] border-collapse">
                             <tbody>
                               <tr className="border-t border-[#DCE3E0]">
+                                <td className="bg-[#F9FCFA] px-2.5 py-2 font-bold uppercase text-[9.5px] text-[#8A6D07] border-r border-[#DCE3E0]">
+                                  {vipType === 'Traditional Ruler / Emir'
+                                    ? 'From (Royal Office)'
+                                    : 'From (Dignitary)'}
+                                </td>
+                                <td className="bg-[#FFFDF2] px-2.5 py-2 font-bold text-[#0B5345]" colSpan={3}>
+                                  {vipName || `[${preset.label} NAME]`}
+                                </td>
+                              </tr>
+                              <tr className="border-t border-[#DCE3E0]">
                                 <td className="w-32 bg-[#F9FCFA] px-2.5 py-2 font-bold uppercase text-[9.5px] text-[#8A6D07] border-r border-[#DCE3E0]">
                                   Confirmed Date
                                 </td>
@@ -1473,6 +1483,14 @@ export function DocumentsView({
                                   Phone / WhatsApp
                                 </td>
                                 <td className="bg-[#FFFDF2] px-2.5 py-2">&nbsp;</td>
+                              </tr>
+                              <tr className="border-t border-[#DCE3E0]">
+                                <td className="bg-[#F9FCFA] px-2.5 py-2 font-bold uppercase text-[9.5px] text-[#8A6D07] border-r border-[#DCE3E0]">
+                                  Protocol Notes
+                                </td>
+                                <td className="bg-[#FFFDF2] px-2.5 py-2" colSpan={3}>
+                                  &nbsp;
+                                </td>
                               </tr>
                               <tr className="border-t border-[#DCE3E0]">
                                 <td className="bg-[#F9FCFA] px-2.5 py-2 font-bold uppercase text-[9.5px] text-[#8A6D07] border-r border-[#DCE3E0]">

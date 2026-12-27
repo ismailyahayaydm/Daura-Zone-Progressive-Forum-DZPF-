@@ -1596,8 +1596,18 @@ function DzpfApp() {
                   )}
                 </button>
                 {bellOpen && (
-                  <div className="absolute right-0 mt-2 w-72 sm:w-80 bg-white border border-[#DCE3E0] rounded-xl shadow-xl z-50 overflow-hidden text-xs">
-                    <div className="px-4 py-3 bg-[#0B5345] text-white flex items-center justify-between">
+                  <>
+                    <div
+                      className="fixed inset-0 z-40 bg-black/25 sm:bg-transparent"
+                      onClick={() => setBellOpen(false)}
+                      aria-hidden="true"
+                    />
+                    <div
+                      role="dialog"
+                      aria-label="Pending member requests"
+                      className="fixed left-1/2 -translate-x-1/2 top-[4.5rem] w-[calc(100vw-2rem)] max-w-sm max-h-[calc(100vh-6rem)] overflow-y-auto sm:absolute sm:left-auto sm:translate-x-0 sm:top-full sm:right-0 sm:mt-2 sm:w-80 bg-white border border-[#DCE3E0] rounded-xl shadow-2xl z-50 text-xs"
+                    >
+                      <div className="sticky top-0 px-4 py-3 bg-[#0B5345] text-white flex items-center justify-between">
                       <span className="font-bold">Pending Requests ({totalPendingRequests})</span>
                       <button
                         type="button"
@@ -1652,7 +1662,8 @@ function DzpfApp() {
                         Open Requests &amp; Alerts Inbox →
                       </button>
                     </div>
-                  </div>
+                    </div>
+                  </>
                 )}
               </div>
             )}
@@ -2382,7 +2393,7 @@ function DzpfApp() {
       {liveToast && !isMemberMode && (
         <div
           role="alert"
-          className="no-print fixed bottom-4 right-4 z-50 max-w-sm w-[calc(100vw-2rem)] bg-[#0B5345] text-white border-2 border-[#D4AC0D] rounded-xl shadow-2xl p-4 space-y-2.5"
+          className="no-print fixed bottom-4 left-1/2 -translate-x-1/2 sm:left-auto sm:translate-x-0 sm:right-4 z-50 max-w-sm w-[calc(100vw-2rem)] bg-[#0B5345] text-white border-2 border-[#D4AC0D] rounded-xl shadow-2xl p-4 space-y-2.5"
         >
           <div className="flex items-start justify-between gap-2">
             <div className="flex items-center gap-2 text-[#FCF6DE] text-xs font-bold uppercase tracking-wider">

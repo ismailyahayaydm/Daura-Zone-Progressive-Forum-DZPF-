@@ -319,7 +319,7 @@ export const PushToggleButton: React.FC<{
       {showTip && permission === 'denied' && (
         <div
           role="status"
-          className="fixed sm:absolute right-4 sm:right-0 top-16 sm:top-full sm:mt-2 z-50 w-[280px] rounded-xl bg-white border border-[#DCE3E0] shadow-lg p-3.5 text-xs text-[#0F1E1A]"
+          className="fixed sm:absolute left-1/2 -translate-x-1/2 sm:left-auto sm:translate-x-0 sm:right-0 top-[4.5rem] sm:top-full sm:mt-2 z-50 w-[calc(100vw-2rem)] max-w-[300px] sm:w-[280px] rounded-xl bg-white border border-[#DCE3E0] shadow-lg p-3.5 text-xs text-[#0F1E1A]"
         >
           <div className="flex items-start justify-between gap-2">
             <span className="font-bold text-[#0B5345]">

@@ -525,6 +525,36 @@ export function buildLetterExcelRows(payload: PrintableLetterPayload): Row[] {
     null,
   ]);
 
+  // Attach Fill-and-Send-Back Reply Form directly below the invitation letter on Sheet 1
+  // so mobile viewers (WhatsApp/Drive/WPS) always see it attached without switching tabs.
+  if (payload.rsvpReply?.includeSlip) {
+    rows.push([{ value: '', height: 14 }]);
+    rows.push([
+      {
+        value: '✂  ATTACHED COPY — FILL-AND-SEND-BACK REPLY FORM  (COMPLETE BELOW & RETURN)',
+        type: String,
+        columnSpan: 4,
+        backgroundColor: '#FCF6DE',
+        textColor: '#8A6D07',
+        fontWeight: 'bold',
+        fontSize: 10,
+        align: 'center',
+        alignVertical: 'center',
+        wrap: true,
+        topBorderColor: '#8A6D07',
+        topBorderStyle: 'dashed',
+        bottomBorderColor: '#8A6D07',
+        bottomBorderStyle: 'dashed',
+        height: 26,
+      },
+      null,
+      null,
+      null,
+    ]);
+    rows.push([{ value: '', height: 6 }]);
+    rows.push(...buildReplySlipExcelRows(payload));
+  }
+
   return rows;
 }
 
@@ -1043,6 +1073,10 @@ export function buildPrintableLetterHtml(
         <table class="reply-table">
           <tbody>
             <tr>
+              <td class="rlbl">${isRoyal ? 'From (Royal Office)' : 'From (Dignitary)'}</td>
+              <td class="rval" colspan="3">${safeRecipient}</td>
+            </tr>
+            <tr>
               <td class="rlbl">Confirmed Date</td>
               <td class="rval"><span id="slip-date">____ / ____ / 202__</span></td>
               <td class="rlbl">Confirmed Time</td>
@@ -1077,7 +1111,7 @@ export function buildPrintableLetterHtml(
 
   const interactiveWidgetHtml = includeSlip
     ? `
-    <section class="interactive-rsvp" aria-label="Reply with Date and Time">
+    <section class="interactive-rsvp" id="interactive-rsvp" aria-label="Reply with Date and Time">
       <div class="ir-head">
         <strong>Reply Back With Your Preferred Date &amp; Time</strong>
         <span>(Screen only — automatically hidden when printing or saving as PDF)</span>
@@ -1260,8 +1294,10 @@ export function buildPrintableLetterHtml(
     * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
     body { margin: 0; padding: 18px; background: #EEF2F0; font-family: Georgia, "Times New Roman", serif; color: #1A2925; }
     .toolbar { max-width: 794px; margin: 0 auto 14px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; background: #ffffff; border: 1px solid #DCE3E0; border-radius: 10px; padding: 10px 14px; font-family: system-ui, -apple-system, sans-serif; font-size: 13px; }
-    .toolbar button { background: #0B5345; color: #fff; border: 0; border-radius: 8px; padding: 8px 14px; font-weight: 700; font-size: 12px; cursor: pointer; }
-    .interactive-rsvp { max-width: 794px; margin: 0 auto 16px; background: #FFFFFF; border: 2px solid #0B5345; border-radius: 10px; padding: 16px 18px; font-family: system-ui, -apple-system, sans-serif; box-shadow: 0 6px 20px rgba(7,56,47,0.08); }
+    .toolbar-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .toolbar button, .toolbar a.tb-jump { background: #0B5345; color: #fff; border: 0; border-radius: 8px; padding: 8px 14px; font-weight: 700; font-size: 12px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; }
+    .toolbar a.tb-jump { background: #D4AC0D; color: #07382F; }
+    .interactive-rsvp { max-width: 794px; margin: 16px auto 0; background: #FFFFFF; border: 2px solid #0B5345; border-radius: 10px; padding: 16px 18px; font-family: system-ui, -apple-system, sans-serif; box-shadow: 0 6px 20px rgba(7,56,47,0.08); }
     .ir-head { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 6px; color: #0B5345; font-size: 14px; margin-bottom: 4px; }
     .ir-head span { font-size: 11px; color: #52635D; font-weight: 500; }
     .ir-desc { font-size: 12px; color: #3C504A; margin: 0 0 12px; line-height: 1.5; }
@@ -1277,9 +1313,9 @@ export function buildPrintableLetterHtml(
     .ir-status { font-size: 12px; font-weight: 600; margin-top: 8px; min-height: 16px; }
     .ir-status.ok { color: #0B5345; }
     .ir-status.warn { color: #B91C1C; }
-    .sheet { position: relative; max-width: 794px; margin: 0 auto; background: #fff; border: 1px solid rgba(11,83,69,0.28); border-radius: 8px; overflow: hidden; box-shadow: 0 10px 28px rgba(7,56,47,0.08); }
+    .sheet { position: relative; max-width: 794px; margin: 0 auto; background: #fff; border: 1px solid rgba(11,83,69,0.28); border-radius: 8px; overflow: visible; box-shadow: 0 10px 28px rgba(7,56,47,0.08); }
     .watermark { position: absolute; left: 50%; top: 44%; transform: translate(-50%, -50%); width: 320px; height: 320px; border-radius: 50%; object-fit: cover; opacity: 0.05; pointer-events: none; }
-    .header { position: relative; background: #0B5345; color: #fff; padding: 20px 26px; display: flex; align-items: center; gap: 18px; border-bottom: 4px solid #D4AC0D; font-family: system-ui, -apple-system, sans-serif; }
+    .header { position: relative; background: #0B5345; color: #fff; padding: 20px 26px; display: flex; align-items: center; gap: 18px; border-bottom: 4px solid #D4AC0D; border-radius: 7px 7px 0 0; font-family: system-ui, -apple-system, sans-serif; }
     .logo-ring { background: #fff; border-radius: 50%; padding: 4px; border: 2px solid #D4AC0D; flex-shrink: 0; }
     .logo-ring img { width: 70px; height: 70px; border-radius: 50%; object-fit: cover; display: block; }
     .eyebrow { font-size: 10px; letter-spacing: 0.2em; text-transform: uppercase; color: #FCF6DE; font-weight: 600; }
@@ -1315,7 +1351,7 @@ export function buildPrintableLetterHtml(
     .sig-line { height: 28px; border-bottom: 1px solid rgba(11,83,69,0.65); max-width: 210px; margin-bottom: 5px; }
     .sig-name { font-size: 12px; font-weight: 800; text-transform: uppercase; color: #0B5345; }
     .sig-role { font-size: 11px; font-style: italic; color: #52635D; }
-    .reply-slip { margin-top: 24px; page-break-inside: avoid; font-family: system-ui, -apple-system, sans-serif; }
+    .reply-slip { margin-top: 24px; break-inside: avoid; page-break-inside: avoid; font-family: system-ui, -apple-system, sans-serif; }
     .cut-line { border-top: 1.5px dashed #8A6D07; text-align: center; margin-bottom: 10px; position: relative; }
     .cut-line span { display: inline-block; background: #fff; padding: 0 10px; font-size: 9.5px; font-weight: 800; letter-spacing: 0.12em; color: #8A6D07; transform: translateY(-50%); }
     .reply-card { border: 1.5px solid #0B5345; border-radius: 6px; overflow: hidden; }
@@ -1328,7 +1364,7 @@ export function buildPrintableLetterHtml(
     .reply-table td.rval { background: #FFFDF2; font-weight: 700; color: #0B5345; min-height: 28px; }
     .reply-table td.sig-box { height: 34px; }
     .reply-foot { background: #F2F7F5; border-top: 1px solid #DCE3E0; padding: 6px 12px; font-size: 10px; color: #3C504A; text-align: center; }
-    .footer { position: relative; background: #0B5345; border-top: 3px solid #D4AC0D; padding: 10px 24px; text-align: center; color: #fff; font-family: system-ui, sans-serif; }
+    .footer { position: relative; background: #0B5345; border-top: 3px solid #D4AC0D; border-radius: 0 0 7px 7px; padding: 10px 24px; text-align: center; color: #fff; font-family: system-ui, sans-serif; }
     .footer .t1 { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.14em; color: #FCF6DE; }
     .footer .t2 { font-size: 9.5px; font-style: italic; color: rgba(255,255,255,0.88); margin-top: 2px; }
     @media (max-width: 600px) {
@@ -1340,16 +1376,19 @@ export function buildPrintableLetterHtml(
     @media print {
       body { padding: 0; background: #fff; }
       .toolbar, .interactive-rsvp { display: none !important; }
-      .sheet { box-shadow: none; border-radius: 0; max-width: none; }
+      .sheet { box-shadow: none; border-radius: 0; max-width: none; overflow: visible; border: 0; }
+      .header, .footer { border-radius: 0; }
     }
   </style>
 </head>
 <body>
   <div class="toolbar">
-    <span><strong>DZPF Official Letter</strong> · Open anytime, fill the Reply Slip below, or tap Print / Save PDF.</span>
-    <button type="button" onclick="window.print()">Print / Save PDF</button>
+    <span><strong>DZPF Official Letter</strong>${includeSlip ? ' · Includes attached Fill-and-Send-Back Reply Slip.' : ' · Open anytime to print or save PDF.'}</span>
+    <div class="toolbar-actions">
+      ${includeSlip ? '<a href="#interactive-rsvp" class="tb-jump">Fill &amp; Send Reply ↓</a>' : ''}
+      <button type="button" onclick="window.print()">Print / Save PDF</button>
+    </div>
   </div>
-  ${interactiveWidgetHtml}
   <div class="sheet">
     <img class="watermark" src="${logoUrl}" alt="" />
     <div class="header">
@@ -1384,6 +1423,7 @@ export function buildPrintableLetterHtml(
       <div class="t2">Daura · Baure · Zango · Mai&rsquo;adua · Sandamu · Mashi · Mani · Dutsi · Ingawa · Kusada · Kankia · Bindawa</div>
     </div>
   </div>
+  ${interactiveWidgetHtml}
 </body>
 </html>`;
 }
