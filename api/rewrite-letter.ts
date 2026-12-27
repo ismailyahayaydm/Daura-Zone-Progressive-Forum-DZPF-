@@ -1,5 +1,3 @@
-import { GoogleGenAI } from '@google/genai';
-
 function sanitizeField(val: unknown, maxLen: number): string {
   if (typeof val !== 'string') return '';
   return val.trim().slice(0, maxLen);
@@ -65,11 +63,11 @@ export default async function handler(req: any, res: any) {
     return;
   }
 
-  const apiKey = process.env.GEMINI_API_KEY;
+  const apiKey = process.env.OPENROUTER_API_KEY;
   if (!apiKey) {
     res.status(503).json({
       error:
-        'GEMINI_API_KEY is not configured on this server. Add GEMINI_API_KEY in Vercel Project Settings → Environment Variables and redeploy.',
+        'OPENROUTER_API_KEY is not configured on this server. Add OPENROUTER_API_KEY in Vercel Project Settings → Environment Variables and redeploy.',
     });
     return;
   }
@@ -89,45 +87,60 @@ export default async function handler(req: any, res: any) {
 First check whether the provided text is written primarily in English.
 - If it is NOT primarily in English (for example, Hausa), set isEnglish to false, leave rewritten as an empty string, and explain briefly in reason.
 - If it IS in English, set isEnglish to true and rewrite it to be:
-  1. Professional, polite, and respectful in tone (appropriate for civic leaders, government officials, or formal correspondence).
-  2. Written in good, natural, grammatically correct English.
-  3. Simple, clear, and easy to understand — prefer short, direct sentences and plain words over heavy jargon.
+    1. Professional, polite, and respectful in tone (appropriate for civic leaders, government officials, or formal correspondence).
+    2. Written in good, natural, grammatically correct English.
+    3. Simple, clear, and easy to understand — prefer short, direct sentences and plain words over heavy jargon.
 STRICT RULES:
 - Keep EVERY original fact exactly as given: names, titles, dates, times, venues, phone numbers, emails, reference numbers, amounts, and bracketed placeholders like [TO BE PROVIDED].
 - Do NOT invent new details, promises, or commitments.
 - Do NOT add markdown formatting (no **bold**, no # headings) or commentary inside rewritten.
-- Preserve sensible paragraph breaks.`;
+- Preserve sensible paragraph breaks.
+Return ONLY valid JSON in this exact format, no other text:
+{"isEnglish": true, "rewritten": "...", "reason": "..."}`;
 
   try {
-    const geminiClient = new GoogleGenAI({ apiKey });
-    const interaction = await withTimeout(
-      geminiClient.interactions.create({
-        model: 'gemini-3.5-flash-lite',
-        input: `Document Type: ${context}\n\nText to review and rewrite:\n${text}`,
-        system_instruction: systemInstruction,
-        generation_config: {
-          thinking_level: 'minimal',
-        },
-        response_format: {
-          type: 'text',
-          mime_type: 'application/json',
-          schema: {
-            type: 'object',
-            properties: {
-              isEnglish: { type: 'boolean' },
-              rewritten: { type: 'string' },
-              reason: { type: 'string' },
-            },
-            required: ['isEnglish', 'rewritten', 'reason'],
-          },
-        },
-        store: false,
-      }),
-      25_000,
-      'AI rewrite'
-    );
+    const models = ['meta-llama-3.1-8b-instruct:free', 'google/gemini-flash-1.5:free'];
+    let raw = '';
 
-    const raw = (interaction.output_text || '').trim();
+    for (const model of models) {
+      try {
+        const response = await withTimeout(
+          fetch('https://openrouter.ai/api/v1/chat/completions', {
+            method: 'POST',
+            headers: {
+              'Authorization': `Bearer ${apiKey}`,
+              'Content-Type': 'application/json',
+              'HTTP-Referer': 'https://daura-zone-progressive-forum-dzpf-dr1vm0mu9-ismail-yahaya.vercel.app',
+              'X-Title': 'DZPF Letter Writer',
+            },
+            body: JSON.stringify({
+              model: model,
+              messages: [
+                { role: 'system', content: systemInstruction },
+                { role: 'user', content: `Document Type: ${context}\n\nText to review and rewrite:\n${text}` },
+              ],
+              temperature: 0.3,
+            }),
+          }),
+          25000,
+          'AI rewrite'
+        );
+
+        if (!response.ok) {
+          const errText = await response.text();
+          console.error(`OpenRouter ${model} failed:`, response.status, errText);
+          continue;
+        }
+
+        const data: any = await response.json();
+        raw = (data?.choices?.[0]?.message?.content || '').trim();
+        if (raw) break;
+      } catch (e) {
+        console.error(`OpenRouter ${model} error:`, e);
+        continue;
+      }
+    }
+
     if (!raw) {
       res.status(502).json({ error: 'Rewrite service returned an empty response. Please try again.' });
       return;
