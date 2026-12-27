@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   FileText,
   FileSpreadsheet,
+  Printer,
   Wand2,
   Plus,
   CheckSquare,
@@ -29,7 +30,11 @@ import type {
 import { canPerformAction, generateDocRef } from '../lib/dzpfUtils.ts';
 import { t } from '../lib/i18n.ts';
 import { DZPF_ASSETS } from '../data/dzpfSeed.ts';
-import { copyTextSafely, downloadLetterAsExcel } from '../lib/letterExport.ts';
+import {
+  copyTextSafely,
+  downloadLetterAsExcel,
+  downloadPrintableLetterHtml,
+} from '../lib/letterExport.ts';
 import { AiRewriteButton } from './AiRewriteButton.tsx';
 
 const VIP_PRESETS: {
@@ -937,6 +942,60 @@ export function DocumentsView({
                   </button>
                   <button
                     type="button"
+                    disabled={isExportingVip}
+                    onClick={async () => {
+                      setIsExportingVip(true);
+                      setVipActionStatus('');
+                      const formalDate = new Date().toLocaleDateString('en-GB', {
+                        day: 'numeric',
+                        month: 'long',
+                        year: 'numeric',
+                      });
+                      await downloadPrintableLetterHtml({
+                        filename: `dzpf-vip-invitation-${vipName || vipType}`,
+                        logoSrc: DZPF_ASSETS.logo,
+                        refNumber: savedRef,
+                        dateLabel: formalDate,
+                        recipientName: vipName || `[${preset.label} NAME]`,
+                        recipientAddress: vipOffice,
+                        subject: preset.defaultSubject,
+                        bodyText: generatedVipText,
+                        scheduleTitle: vipRecipientSelectsSchedule
+                          ? 'Visit Details & Recipient Scheduling'
+                          : 'Visit Schedule',
+                        scheduleRows: vipBody.trim()
+                          ? undefined
+                          : [
+                              {
+                                label: vipRecipientSelectsSchedule ? 'Select Visit Date' : 'Visit Date',
+                                value: displayVisitDate,
+                                editableHint: vipRecipientSelectsSchedule,
+                              },
+                              {
+                                label: vipRecipientSelectsSchedule ? 'Select Visit Time' : 'Visit Time',
+                                value: displayVisitTime,
+                                editableHint: vipRecipientSelectsSchedule,
+                              },
+                              { label: 'Delegation', value: vipDelegation },
+                              { label: 'RSVP / Contact', value: '08034415491 · Coordinator, DZPF' },
+                            ],
+                        signatories: [
+                          { name: vipSignatory, role: vipSignatoryRole },
+                          { name: vipSecName, role: 'Secretary General, DZPF' },
+                        ],
+                      });
+                      setIsExportingVip(false);
+                      setVipActionStatus(
+                        'Downloaded printable letter as PDF / HTML with DZPF logo! Open to print or save as PDF.'
+                      );
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-[#0B5345] text-[#0B5345] bg-white text-xs font-semibold rounded-lg hover:bg-[#EAF2EF] disabled:opacity-60 cursor-pointer"
+                  >
+                    <Printer className="w-3.5 h-3.5 text-[#0B5345]" />
+                    Download as PDF
+                  </button>
+                  <button
+                    type="button"
                     onClick={async () => {
                       const ok = await copyTextSafely(generatedVipText);
                       setVipActionStatus(
@@ -1547,6 +1606,37 @@ export function DocumentsView({
                     <FileSpreadsheet className="w-3.5 h-3.5" />
                   )}
                   Download Excel (.xlsx)
+                </button>
+                <button
+                  type="button"
+                  disabled={isExportingLetter || !letterBody.trim()}
+                  onClick={async () => {
+                    setIsExportingLetter(true);
+                    setLetterActionStatus('');
+                    await downloadPrintableLetterHtml({
+                      filename: `dzpf-${template}-${recipientName || 'official'}`,
+                      logoSrc: DZPF_ASSETS.logo,
+                      refNumber: savedRef,
+                      dateLabel: new Date().toLocaleDateString('en-GB', {
+                        day: 'numeric',
+                        month: 'long',
+                        year: 'numeric',
+                      }),
+                      recipientName: recipientName || '[Recipient Name]',
+                      recipientAddress,
+                      subject: subject || `Official ${template}`,
+                      bodyText: letterBody,
+                      signatories: [{ name: signatoryName, role: `${signatoryRole}, DZPF` }],
+                    });
+                    setIsExportingLetter(false);
+                    setLetterActionStatus(
+                      'Downloaded printable letter as PDF / HTML with DZPF logo! Open to print or save as PDF.'
+                    );
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-[#0B5345] text-[#0B5345] bg-white text-xs font-semibold rounded-lg hover:bg-[#EAF2EF] disabled:opacity-40 cursor-pointer"
+                >
+                  <Printer className="w-3.5 h-3.5 text-[#0B5345]" />
+                  Download as PDF
                 </button>
                 <button
                   type="button"

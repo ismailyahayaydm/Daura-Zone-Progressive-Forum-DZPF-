@@ -527,11 +527,16 @@ export async function downloadLetterAsExcel(
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
+  link.target = '_blank';
   link.download = `${sanitizeFilename(payload.filename)}.xlsx`;
   document.body.appendChild(link);
-  link.click();
+  try {
+    link.click();
+  } catch {
+    window.open(url, '_blank');
+  }
   link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1200);
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
 export async function downloadPrintableLetterHtml(
@@ -687,11 +692,16 @@ export async function downloadPrintableLetterHtml(
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
+  link.target = '_blank';
   link.download = `${sanitizeFilename(payload.filename)}.html`;
   document.body.appendChild(link);
-  link.click();
+  try {
+    link.click();
+  } catch {
+    window.open(url, '_blank');
+  }
   link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
 export async function copyTextSafely(text: string): Promise<boolean> {
