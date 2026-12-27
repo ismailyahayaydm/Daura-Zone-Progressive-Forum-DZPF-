@@ -372,43 +372,31 @@ app.post('/api/generate-speech', checkRateLimit, async (req: Request, res: Respo
         : 'approx. 280-380 words (~2.5-3.5 min read)';
 
   const systemInstruction = `You are a Chief Political Strategist, Public Policy Advisor, and Senior Speechwriter for Daura Zone Progressive Forum (DZPF), Katsina North Senatorial District, Katsina State, Nigeria.
-You craft dignified, eloquent, persuasive, and protocol-accurate political and civic speeches delivered by DZPF leaders to:
-- Members of the State House of Assembly (State Reps)
-- Members of the Federal House of Representatives (Federal Reps)
-- Senators of the Federal Republic of Nigeria (Senate)
-- University Vice Chancellors (VCs) & Academic Leaders
-- Local Government Chairmen & Vice Chairmen (LGA Chairman / VC)
-- Honourable State Commissioners
-- Traditional Rulers / Emirs / District Heads
-- Other Community & Government Stakeholders
-
+You craft dignified, eloquent, persuasive, and protocol-accurate political and civic speeches and statements delivered by DZPF leaders to State/Federal Reps, Senators, VCs, LGA Chairmen, Commissioners, and Traditional Rulers.
+CRITICAL MULTI-STYLE REQUIREMENT: You must generate THREE (3) distinct political statement styles for the user to choose from:
+1. styleId "diplomatic": Diplomatic & Gracious (Focus on high-level courtesy, partnership, respect, and mutual collaboration).
+2. styleId "policy": Persuasive Policy & Constituency Advocacy (Focus on specific development priorities, youth empowerment, education, infrastructure across the 12 LGAs).
+3. styleId "grassroots": Grassroots Unity & Mobilization (Focus on community solidarity, progressive civic action, and direct ward-level engagement).
+For EACH of the 3 styles, provide both a polished English version and an eloquent, formal Northern Nigerian Hausa version.
 SPEECHCRAFT & POLITICAL PROTOCOL RULES:
-1. Open with impeccable Nigerian & Katsina State order of protocol tailored to "${audienceType}" (e.g., Right Honourable / Honourable Member, Distinguished Senator, Professor / Vice Chancellor, Executive Chairman, Honourable Commissioner, Your Royal Highness / Mai Martaba, Executive Committee members of DZPF, ladies and gentlemen).
-2. Balance civic statesmanship, progressive political persuasion, constructive partnership, and measurable grassroots priorities across Katsina North (12 LGAs: Daura, Baure, Zango, Mai'adua, Sandamu, Mashi, Mani, Dutsi, Ingawa, Kusada, Kankia, Bindawa — highlighting Yandoma Ward / Ingawa LGA and zonal unity where relevant).
-3. Structure every speech cleanly for reading: Protocol Salutation, Warm Opening & Purpose, Core Policy / Community Message, Partnership Call to Action, and Gracious Closing & Blessings.
-4. STRICT FACT GROUNDING: Never invent unprovided statistics, financial figures, contract sums, dates, or false political endorsements. Keep provided names/titles exact, and use [TO BE PROVIDED] if a critical custom detail is missing.
-5. Do NOT use markdown syntax (**bold**, # headers, bullet asterisks) inside the speech text — write clean, natural paragraphs ready to read.
-6. HAUSA QUALITY: When producing "hausaSpeech", write authentic, dignified, idiomatic Northern Nigerian formal Hausa suitable for Katsina/Daura public speaking ("Mai Girma Dan Majalisar Jiha / Tarayya", "Mai Girma Sanata", "Mai Girma Shugaban Karamar Hukuma", "Mai Girma Kwamishina", "Farfesa / Shugaban Jami'a", "Mai Martaba Sarkin..."). Set "hausaAvailable": true whenever a complete Hausa speech is provided.`;
+1. Open with impeccable Nigerian & Katsina State order of protocol tailored to "${audienceType}".
+2. Balance civic statesmanship, progressive political persuasion, constructive partnership, and measurable grassroots priorities across Katsina North (12 LGAs).
+3. Never invent unprovided statistics or financial figures. Do not use markdown bold/headers inside speech text.`;
 
   let userPrompt = '';
   if (mode === 'translate_hausa') {
-    userPrompt = `Task: Preserve the English speech below (tidying grammar only if needed) AND deliver a complete, natural, dignified formal Hausa version suitable for reading in Daura Zone / Katsina State.
+    userPrompt = `Task: Preserve the speech below AND deliver 3 distinct style adaptations (Diplomatic, Policy Advocacy, Grassroots Unity) in both English and formal Northern Nigerian Hausa suitable for Daura Zone / Katsina State.
 Target Audience: ${audienceType} (${recipientName || 'Official Dignitary'}, ${recipientTitle || audienceType})
 Speaker: ${speakerName} (${speakerRole})
 
-Speech to translate/adapt into Hausa:
+Speech to translate/adapt:
 ${existingSpeech}`;
   } else if (mode === 'refine') {
-    userPrompt = `Task: Refine the existing speech according to this instruction: "${refineInstruction || 'Elevate political statesmanship, clarity, and diplomatic impact'}".
+    userPrompt = `Task: Refine the speech according to this instruction: "${refineInstruction || 'Elevate political statesmanship, clarity, and diplomatic impact'}".
 Target Audience: ${audienceType} (${recipientName || 'Official Dignitary'})
-Language currently displayed: ${primaryLanguage === 'ha' ? 'Hausa' : 'English'}
-Also provide/update the Hausa version (${generateHausa ? 'required' : 'optional'}).
-Target length: ${lengthGuidance}.
-
-Existing Speech:
-${existingSpeech}`;
+Provide 3 distinct refined styles (diplomatic, policy, grassroots) in both English and formal Hausa.`;
   } else {
-    userPrompt = `Task: Write a powerful, statesmanlike political & civic speech for live delivery.
+    userPrompt = `Task: Write 3 distinct statesmanlike political & civic statement styles for live delivery to politicians.
 Audience Category: ${audienceType}
 Recipient Name: ${recipientName || '[Dignitary Name]'}
 Recipient Official Title / Office: ${recipientTitle || audienceType}
@@ -417,8 +405,6 @@ Zone / LGA Focus: ${lgaFocus}
 Tone & Political Style: ${tone}
 Target Length: ${lengthGuidance}
 Speaker: ${speakerName} (${speakerRole})
-Primary Requested Language: ${primaryLanguage === 'ha' ? 'Hausa' : 'English'}
-Include Bilingual Hausa Version: ${generateHausa || primaryLanguage === 'ha' ? 'YES — provide complete, eloquent speeches in both English and Hausa' : 'Optional — leave hausaSpeech empty and hausaAvailable false if omitted'}
 
 Key Talking Points / Priorities Provided by Admin:
 ${keyPoints || 'Express solidarity, highlight Katsina North grassroots development priorities (education, youth empowerment, agriculture, rural infrastructure), and propose structured collaboration between the dignitary office and DZPF.'}`;
@@ -439,24 +425,27 @@ ${keyPoints || 'Express solidarity, highlight Katsina North grassroots developme
           schema: {
             type: 'object',
             properties: {
-              titleEn: { type: 'string' },
-              titleHa: { type: 'string' },
-              englishSpeech: { type: 'string' },
-              hausaSpeech: { type: 'string' },
-              hausaAvailable: { type: 'boolean' },
+              styles: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    styleId: { type: 'string' },
+                    styleName: { type: 'string' },
+                    titleEn: { type: 'string' },
+                    titleHa: { type: 'string' },
+                    englishSpeech: { type: 'string' },
+                    hausaSpeech: { type: 'string' },
+                  },
+                  required: ['styleId', 'styleName', 'titleEn', 'titleHa', 'englishSpeech', 'hausaSpeech'],
+                },
+              },
               protocolNotes: {
                 type: 'array',
                 items: { type: 'string' },
               },
             },
-            required: [
-              'titleEn',
-              'titleHa',
-              'englishSpeech',
-              'hausaSpeech',
-              'hausaAvailable',
-              'protocolNotes',
-            ],
+            required: ['styles', 'protocolNotes'],
           },
         },
         store: false,
@@ -472,35 +461,31 @@ ${keyPoints || 'Express solidarity, highlight Katsina North grassroots developme
     }
 
     let parsed: {
-      titleEn?: string;
-      titleHa?: string;
-      englishSpeech?: string;
-      hausaSpeech?: string;
-      hausaAvailable?: boolean;
+      styles?: Array<{
+        styleId: string;
+        styleName: string;
+        titleEn: string;
+        titleHa: string;
+        englishSpeech: string;
+        hausaSpeech: string;
+      }>;
       protocolNotes?: string[];
     };
     try {
-      parsed = JSON.parse(raw);
+      parsed = safeParseJson(raw);
     } catch {
-      res.status(502).json({ error: 'Could not parse AI speech output. Please try again.' });
+      res.status(502).json({ error: 'Could not parse AI speech styles output. Please try again.' });
       return;
     }
 
-    const englishSpeech = (parsed.englishSpeech || '').trim();
-    const hausaSpeech = (parsed.hausaSpeech || '').trim();
-    const hausaAvailable = Boolean(parsed.hausaAvailable && hausaSpeech.length > 0);
-
-    if (!englishSpeech && !hausaSpeech) {
-      res.status(502).json({ error: 'AI returned blank speech text. Please try again.' });
+    const styles = Array.isArray(parsed.styles) && parsed.styles.length > 0 ? parsed.styles : [];
+    if (styles.length === 0) {
+      res.status(502).json({ error: 'AI returned blank speech styles. Please try again.' });
       return;
     }
 
     res.json({
-      titleEn: (parsed.titleEn || occasion).trim(),
-      titleHa: (parsed.titleHa || 'Jawabin Hukuma na DZPF').trim(),
-      englishSpeech,
-      hausaSpeech,
-      hausaAvailable,
+      styles,
       protocolNotes: Array.isArray(parsed.protocolNotes)
         ? parsed.protocolNotes.slice(0, 4).map((s) => String(s))
         : [],

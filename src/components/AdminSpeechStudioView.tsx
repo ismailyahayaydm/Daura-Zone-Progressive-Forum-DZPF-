@@ -153,10 +153,42 @@ export function AdminSpeechStudioView({
     }, 30);
   };
 
-  const [speechTitleEn, setSpeechTitleEn] = useState('');
-  const [speechTitleHa, setSpeechTitleHa] = useState('');
-  const [englishSpeech, setEnglishSpeech] = useState('');
-  const [hausaSpeech, setHausaSpeech] = useState('');
+  interface SpeechStyleOption {
+    styleId: string;
+    styleName: string;
+    titleEn: string;
+    titleHa: string;
+    englishSpeech: string;
+    hausaSpeech: string;
+  }
+
+  const [speechStyles, setSpeechStyles] = useState<SpeechStyleOption[]>([
+    {
+      styleId: 'diplomatic',
+      styleName: 'Diplomatic & Gracious',
+      titleEn: '',
+      titleHa: '',
+      englishSpeech: '',
+      hausaSpeech: '',
+    },
+    {
+      styleId: 'policy',
+      styleName: 'Persuasive Policy Advocacy',
+      titleEn: '',
+      titleHa: '',
+      englishSpeech: '',
+      hausaSpeech: '',
+    },
+    {
+      styleId: 'grassroots',
+      styleName: 'Grassroots Unity & Mobilization',
+      titleEn: '',
+      titleHa: '',
+      englishSpeech: '',
+      hausaSpeech: '',
+    },
+  ]);
+  const [activeStyleId, setActiveStyleId] = useState<string>('diplomatic');
   const [activeLang, setActiveLang] = useState<Language>(language);
   const [protocolNotes, setProtocolNotes] = useState<string[]>([]);
 
@@ -167,13 +199,16 @@ export function AdminSpeechStudioView({
   const [statusMsg, setStatusMsg] = useState('');
   const [saveBanner, setSaveBanner] = useState('');
 
-  const hausaAvailable = hausaSpeech.trim().length > 0;
-  const englishAvailable = englishSpeech.trim().length > 0;
+  const activeStyle = speechStyles.find((s) => s.styleId === activeStyleId) || speechStyles[0];
+  const englishSpeech = activeStyle.englishSpeech;
+  const hausaSpeech = activeStyle.hausaSpeech;
+  const hausaAvailable = Boolean(hausaSpeech.trim());
+  const englishAvailable = Boolean(englishSpeech.trim());
   const activeSpeechText = activeLang === 'ha' ? hausaSpeech : englishSpeech;
   const activeTitle =
     activeLang === 'ha'
-      ? speechTitleHa || occasion || 'Jawabin Hukuma na DZPF'
-      : speechTitleEn || occasion || 'Official DZPF Address';
+      ? activeStyle.titleHa || occasion || 'Jawabin Hukuma na DZPF'
+      : activeStyle.titleEn || occasion || 'Official DZPF Address';
 
   const deliveryMetrics = useMemo(() => {
     const words = activeSpeechText.trim() ? activeSpeechText.trim().split(/\s+/).length : 0;
@@ -195,11 +230,7 @@ export function AdminSpeechStudioView({
         throw new Error(res.error);
       }
       return res.data as {
-        titleEn: string;
-        titleHa: string;
-        englishSpeech: string;
-        hausaSpeech: string;
-        hausaAvailable: boolean;
+        styles: SpeechStyleOption[];
         protocolNotes: string[];
       };
     } catch (err) {
@@ -233,24 +264,14 @@ export function AdminSpeechStudioView({
         primaryLanguage: activeLang,
         generateHausa: includeHausa || activeLang === 'ha',
       });
-      setSpeechTitleEn(data.titleEn || occasion);
-      setSpeechTitleHa(data.titleHa || 'Jawabin Hukuma na DZPF');
-      setEnglishSpeech(data.englishSpeech || '');
-      setHausaSpeech(data.hausaSpeech || '');
+      if (Array.isArray(data.styles) && data.styles.length > 0) {
+        setSpeechStyles(data.styles);
+        setActiveStyleId(data.styles[0].styleId);
+      }
       setProtocolNotes(data.protocolNotes || []);
 
-      if (activeLang === 'ha' && data.hausaAvailable) {
-        setActiveLang('ha');
-      } else if (!data.englishSpeech && data.hausaAvailable) {
-        setActiveLang('ha');
-      } else if (activeLang === 'ha' && !data.hausaAvailable) {
-        setActiveLang('en');
-      }
-
       setStatusMsg(
-        data.hausaAvailable
-          ? 'Speech ready in both English and Hausa! Switch anytime using the English / Hausa toggle.'
-          : 'English speech ready! Click "Generate Hausa Version" anytime to translate it into Hausa.'
+        'Generated 3 distinct political statement styles (Diplomatic, Policy Advocacy, Grassroots Unity) in English & Hausa! Switch styles and languages anytime.'
       );
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Unable to generate speech right now.');
@@ -279,13 +300,11 @@ export function AdminSpeechStudioView({
         existingSpeech: source,
         generateHausa: true,
       });
-      if (data.englishSpeech) setEnglishSpeech(data.englishSpeech);
-      if (data.hausaSpeech) setHausaSpeech(data.hausaSpeech);
-      if (data.titleHa) setSpeechTitleHa(data.titleHa);
-      if (data.hausaAvailable) {
-        setActiveLang('ha');
-        setStatusMsg('Hausa speech version ready! Switch smoothly between English and Hausa.');
+      if (Array.isArray(data.styles) && data.styles.length > 0) {
+        setSpeechStyles(data.styles);
       }
+      setActiveLang('ha');
+      setStatusMsg('Hausa speech version ready for all styles!');
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Unable to generate Hausa version.');
     } finally {
@@ -316,8 +335,9 @@ export function AdminSpeechStudioView({
         existingSpeech: source,
         refineInstruction: instruction,
       });
-      if (data.englishSpeech) setEnglishSpeech(data.englishSpeech);
-      if (data.hausaSpeech) setHausaSpeech(data.hausaSpeech);
+      if (Array.isArray(data.styles) && data.styles.length > 0) {
+        setSpeechStyles(data.styles);
+      }
       if (data.protocolNotes?.length) setProtocolNotes(data.protocolNotes);
       setStatusMsg('Speech refined for stronger political polish and delivery.');
     } catch (err) {
@@ -328,11 +348,14 @@ export function AdminSpeechStudioView({
   };
 
   const handleActiveTextChange = (nextVal: string) => {
-    if (activeLang === 'ha') {
-      setHausaSpeech(nextVal);
-    } else {
-      setEnglishSpeech(nextVal);
-    }
+    setSpeechStyles((prev) =>
+      prev.map((st) => {
+        if (st.styleId !== activeStyleId) return st;
+        return activeLang === 'ha'
+          ? { ...st, hausaSpeech: nextVal }
+          : { ...st, englishSpeech: nextVal };
+      })
+    );
   };
 
   const handleDownloadExcel = async () => {
@@ -387,10 +410,32 @@ export function AdminSpeechStudioView({
   };
 
   const handleClear = () => {
-    setEnglishSpeech('');
-    setHausaSpeech('');
-    setSpeechTitleEn('');
-    setSpeechTitleHa('');
+    setSpeechStyles([
+      {
+        styleId: 'diplomatic',
+        styleName: 'Diplomatic & Gracious',
+        titleEn: '',
+        titleHa: '',
+        englishSpeech: '',
+        hausaSpeech: '',
+      },
+      {
+        styleId: 'policy',
+        styleName: 'Persuasive Policy Advocacy',
+        titleEn: '',
+        titleHa: '',
+        englishSpeech: '',
+        hausaSpeech: '',
+      },
+      {
+        styleId: 'grassroots',
+        styleName: 'Grassroots Unity & Mobilization',
+        titleEn: '',
+        titleHa: '',
+        englishSpeech: '',
+        hausaSpeech: '',
+      },
+    ]);
     setProtocolNotes([]);
     setErrorMsg('');
     setStatusMsg('');
@@ -710,6 +755,30 @@ export function AdminSpeechStudioView({
                   <Maximize2 className="w-4 h-4" />
                 )}
               </button>
+            </div>
+          </div>
+
+          {/* Statement Styles Selector Strip (3 Distinct Options) */}
+          <div className="bg-[#EAF2EF] border-b border-[#DCE3E0] px-5 py-3 space-y-1.5">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-[#0B5345] flex items-center justify-between">
+              <span>Select Statement / Speech Style (3 Options Available):</span>
+              <span className="text-[10px] font-normal text-[#52635D]">Switch styles instantly</span>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {speechStyles.map((st) => (
+                <button
+                  key={st.styleId}
+                  type="button"
+                  onClick={() => setActiveStyleId(st.styleId)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                    activeStyleId === st.styleId
+                      ? 'bg-[#0B5345] text-white shadow-sm'
+                      : 'bg-white text-[#0F1E1A] border border-[#0B5345]/30 hover:bg-[#F4F6F5]'
+                  }`}
+                >
+                  {st.styleName}
+                </button>
+              ))}
             </div>
           </div>
 
