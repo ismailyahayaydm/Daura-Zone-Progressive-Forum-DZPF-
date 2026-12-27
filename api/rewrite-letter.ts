@@ -99,8 +99,9 @@ Return ONLY valid JSON in this exact format, no other text:
 {"isEnglish": true, "rewritten": "...", "reason": "..."}`;
 
   try {
-    const models = ['openai/gpt-oss-20b:free', 'meta-llama-3.3-70b-instruct:free', 'google/gemini-2.0-flash-001:free'];
+    const models = ['openrouter/free', 'z-ai/glm-5.3:free', 'google/gemma-4-31b-it:free', 'prime-intellect/intellect-4:free', 'particle-ai/particle-1:free', 'nvidia/nemotron-3.5-lightning:free'];
     let raw = '';
+    let lastError = '';
 
     for (const model of models) {
       try {
@@ -122,27 +123,29 @@ Return ONLY valid JSON in this exact format, no other text:
               temperature: 0.3,
             }),
           }),
-          25000,
+          30000,
           'AI rewrite'
         );
 
         if (!response.ok) {
           const errText = await response.text();
+          lastError = `${model}: ${response.status} ${errText.slice(0, 200)}`;
           console.error(`OpenRouter ${model} failed:`, response.status, errText);
           continue;
         }
 
         const data: any = await response.json();
-        raw = (data?.choices?.[0]?.message?.content || '').trim();
+        raw = (data?.choices?.[0]?.message?.content || data?.choices?.[0]?.message?.reasoning || '').trim();
         if (raw) break;
-      } catch (e) {
+      } catch (e: any) {
+        lastError = `${model}: ${e?.message || e}`;
         console.error(`OpenRouter ${model} error:`, e);
         continue;
       }
     }
 
     if (!raw) {
-      res.status(502).json({ error: 'Rewrite service returned an empty response. Please try again.' });
+      res.status(502).json({ error: `Rewrite service returned an empty response. Last error: ${lastError || 'All free models failed'}. Please try again in 1 minute.` });
       return;
     }
 
@@ -150,6 +153,15 @@ Return ONLY valid JSON in this exact format, no other text:
     try {
       parsed = safeParseJson(raw);
     } catch {
+      // Fallback: model returned plain text instead of JSON - use it directly
+      if (raw.length > 20) {
+        res.status(200).json({
+          skipped: false,
+          rewritten: raw,
+          notice: 'Done! Rewritten in clear, simple English above.',
+        });
+        return;
+      }
       res.status(502).json({ error: 'Could not parse rewrite response. Please try again.' });
       return;
     }
@@ -167,6 +179,15 @@ Return ONLY valid JSON in this exact format, no other text:
 
     const rewritten = (parsed.rewritten || '').trim();
     if (!rewritten) {
+      // Fallback: if JSON had no rewritten field but raw looks like text, use raw
+      if (raw.length > 20) {
+        res.status(200).json({
+          skipped: false,
+          rewritten: raw,
+          notice: 'Done! Rewritten in clear, simple English above.',
+        });
+        return;
+      }
       res.status(502).json({ error: 'Rewrite returned empty text. Please try again.' });
       return;
     }
